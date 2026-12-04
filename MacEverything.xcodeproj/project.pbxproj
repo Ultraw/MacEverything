@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FA010001 /* FileOperationPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA020001; };
 		A0FE00000000000000000001 /* RegexHighlight.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A0FE00000000000000000002; };
 		C1000001 /* mcp_main.mm in Sources */ = {isa = PBXBuildFile; fileRef = C2000001; };
 		F1000001 /* mace_main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F2000001; };
@@ -103,6 +104,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		FA020001 /* FileOperationPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileOperationPlan.swift; sourceTree = "<group>"; };
 		A0FE00000000000000000002 /* RegexHighlight.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = RegexHighlight.cpp; sourceTree = "<group>"; };
 		A0FE00000000000000000003 /* RegexHighlight.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RegexHighlight.h; sourceTree = "<group>"; };
 		A2000001 /* MacEverythingApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEverythingApp.swift; sourceTree = "<group>"; };
@@ -378,6 +380,7 @@
 				A2000055 /* ResultListKeyHandler.swift */,
 				A2000056 /* ResultInteraction.swift */,
 				A2000057 /* FileActions.swift */,
+				FA020001 /* FileOperationPlan.swift */,
 				A2000058 /* ThemeManager.swift */,
 				A2000059 /* ThumbnailService.swift */,
 				A20000AB /* ResultGridCell.swift */,
@@ -637,6 +640,7 @@
 				A1000039 /* ResultListKeyHandler.swift in Sources */,
 				A100003A /* ResultInteraction.swift in Sources */,
 				A100003B /* FileActions.swift in Sources */,
+				FA010001 /* FileOperationPlan.swift in Sources */,
 				A100003C /* ThemeManager.swift in Sources */,
 				A100003D /* ThumbnailService.swift in Sources */,
 			);

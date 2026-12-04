@@ -37,7 +37,7 @@
 - **列宽**：收紧扩展名、大小和日期列。路径列可以拖动，表头与结果行同步对齐。
 - **Finder 标签**：从文件结果的右键菜单给单个或多个文件添加彩色或自定义标签，也可以移除已有标签。菜单带图标，修改一个标签时保留其余标签。
 
-下文的下载链接指向上游发行包。上述改动已在 1.11.15 本地构建中测试。
+下文下载链接指向本 fork 的 **1.11.16** 发行包。本版新增多文件复制、移动和批量重命名，详见[发布说明](docs/changelog/159-release-1.11.16.md)。
 
 ## 功能亮点
 
@@ -141,7 +141,7 @@
 - **可调结果外观** — 列表缩略图默认开启，可将列表结果调整得更紧凑或更舒展；颜色编辑器会自动选中当前生效的浅色或深色模式
 - **拖放** — 直接从搜索结果拖放文件到 Finder、VS Code、Xcode 等任意应用
 - **键盘与右键操作** — Enter 可配置为打开文件或重命名；支持方向键选择、结果列表聚焦、右键打开 / 在 Finder 中显示 / 复制完整路径
-- **Cmd+Click** — 快速在 Finder 中定位文件
+- **⌘点选 / Shift 连选** — 切换单项选择或连续选择，列表聚焦时 ⌘A 全选已加载结果；⌘C 后可在 Finder 粘贴，F2 支持批量重命名
 - **最近文件** — 搜索栏为空时自动展示最近修改的文件
 
 ### AI 工具集成 (MCP)
@@ -209,11 +209,11 @@ ln -sf /Applications/MacEverything.app/Contents/MacOS/mace ~/.local/bin/mace
 
 #### 发布状态与下载
 
-**当前正式版本：**1.11.15，提供 Apple Silicon 与 Intel 安装包。
+**当前正式版本：**1.11.16，提供 Apple Silicon 与 Intel 安装包。
 
-从 [v1.11.15 GitHub Release](https://github.com/ying-zhang/MacEverything/releases/tag/v1.11.15) 下载对应架构的 DMG：
+从 [v1.11.16 GitHub Release](https://github.com/Ultraw/MacEverything/releases/tag/v1.11.16) 下载对应架构的 DMG：
 
-1. Apple Silicon 选择 [MacEverything-arm64.dmg](https://github.com/ying-zhang/MacEverything/releases/download/v1.11.15/MacEverything-arm64.dmg)，Intel 选择 [MacEverything-x86_64.dmg](https://github.com/ying-zhang/MacEverything/releases/download/v1.11.15/MacEverything-x86_64.dmg)
+1. Apple Silicon 选择 [MacEverything-arm64.dmg](https://github.com/Ultraw/MacEverything/releases/download/v1.11.16/MacEverything-arm64.dmg)，Intel 选择 [MacEverything-x86_64.dmg](https://github.com/Ultraw/MacEverything/releases/download/v1.11.16/MacEverything-x86_64.dmg)
 2. 将 `MacEverything.app` 拖入「应用程序」文件夹
 3. 首次启动选择 **快速开始**（仅所选文件夹）或 **全盘搜索**（需要完全磁盘访问权限）
 4. 等待初始扫描完成（约 14 秒）

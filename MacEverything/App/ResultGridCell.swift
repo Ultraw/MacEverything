@@ -55,11 +55,10 @@ struct ResultGridCell: View {
                 onDeleteItems: onDeleteItems
             )
         }
-        .onDrag {
-            return NSItemProvider(object: NSURL(fileURLWithPath: item.fullPath))
-        }
         .background(
-            ResultClickMonitor(enabled: true) { clickCount, modifiers in
+            ResultClickMonitor(enabled: true,
+                               dragURLs: contextActionItems.map { URL(fileURLWithPath: $0.fullPath) },
+                               preservesMultipleSelection: isSelected && selectedItems.count > 1) { clickCount, modifiers in
                 handleClick(clickCount: clickCount, modifiers: modifiers)
             }
         )

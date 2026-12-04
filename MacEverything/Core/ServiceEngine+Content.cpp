@@ -1,6 +1,7 @@
 #include "ServiceEngine.h"
 #include "Logger.h"
 #include <filesystem>
+#include <algorithm>
 #include <unordered_set>
 #include <dispatch/dispatch.h>
 #include "PathUtils.h"
@@ -114,9 +115,17 @@ void ServiceEngine::startContentIndexing() {
             engine->forEachRecordWithPath(allIndices, [&](uint32_t idx, const FileRecord& r, const std::string& path) {
                 if (r.type != 1) return;
                 auto fullPath = SearchEngine::makeFullPath(path, r.name);
-                if (!this->isPathAllowedByConfig(fullPath, true)) return;
                 fileEntries->push_back({idx, std::move(fullPath), r.modTime});
             });
+            // Path policy resolves symlinks and can perform slow filesystem I/O.
+            // Do that after releasing the record snapshot's shared index lock,
+            // so phase-2 swapping and foreground searches can proceed.
+            fileEntries->erase(std::remove_if(fileEntries->begin(), fileEntries->end(),
+                [&](const FileEntry& entry) {
+                    return this->cancelContentIndexing_.load(std::memory_order_relaxed)
+                        || !this->isGenerationCurrent(lifecycleGeneration)
+                        || !this->isPathAllowedByConfig(entry.fullPath, true);
+                }), fileEntries->end());
             LOG_INFO("ServiceEngine", "Content indexing: reconciling "
                      << fileEntries->size() << " regular files");
         }

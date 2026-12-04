@@ -227,12 +227,10 @@ struct ResultRow: View {
                 onDeleteItems: onDeleteItems
             )
         }
-        .onDrag {
-            let fullPath = item.path + "/" + item.name
-            return NSItemProvider(object: NSURL(fileURLWithPath: fullPath))
-        }
         .background(
-            ResultClickMonitor(enabled: !isActivelyRenaming) { clickCount, modifiers in
+            ResultClickMonitor(enabled: !isActivelyRenaming,
+                               dragURLs: contextActionItems.map { URL(fileURLWithPath: $0.fullPath) },
+                               preservesMultipleSelection: isSelected && selectedItems.count > 1) { clickCount, modifiers in
                 handleClick(clickCount: clickCount, modifiers: modifiers)
             }
         )

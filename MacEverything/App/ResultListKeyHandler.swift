@@ -118,6 +118,16 @@ class ResultListKeyView: NSView {
             return
         }
 
+        if event.modifierFlags.intersection([.command, .option, .control]) == .command {
+            if event.charactersIgnoringModifiers?.lowercased() == "c" {
+                copy(nil)
+                return
+            }
+            if event.charactersIgnoringModifiers?.lowercased() == "a" {
+                selectAll(nil)
+                return
+            }
+        }
         let gridMode = AppSettings.shared.resultDisplayMode == .grid
 
         switch event.keyCode {
@@ -152,7 +162,13 @@ class ResultListKeyView: NSView {
             }
         case 49: // Space - toggle Quick Look
             coordinator.toggleQuickLook()
+        case 120: // F2
+            coordinator.parent.viewModel.requestRenameForSelected()
         case 36, 76: // Return / Enter
+            if !event.modifierFlags.contains(.command), AppSettings.shared.enterKeyAction == .rename {
+                coordinator.parent.viewModel.requestRenameForSelected()
+                return
+            }
             switch ResultReturnResolver.action(modifiers: event.modifierFlags) {
             case .open:
                 coordinator.parent.viewModel.openSelectedOrFirst()
@@ -176,6 +192,16 @@ class ResultListKeyView: NSView {
             }
             super.keyDown(with: event)
         }
+    }
+
+    @objc func copy(_ sender: Any?) {
+        coordinator?.parent.viewModel.copySelectedFile()
+    }
+
+    @objc override func selectAll(_ sender: Any?) {
+        guard let model = coordinator?.parent.viewModel else { return }
+        model.selectedItemIDs = Set(model.displayItems.map(\.id))
+        model.selectedItemID = model.displayItems.first?.id
     }
 
     // MARK: - QLPreviewPanel Controller

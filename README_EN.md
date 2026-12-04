@@ -37,7 +37,7 @@ This repository is based on [ying-zhang/MacEverything 1.11.15](https://github.co
 - **Column widths** — Extension, size, and date columns use less space. Drag the path column to resize it, with headers and results staying aligned.
 - **Finder tags** — Use the file result context menu to add colored or custom tags, or remove a tag, on one or more files. Menu items display icons and unrelated tags are preserved.
 
-The download links below point to upstream releases. These changes were tested in a local 1.11.15 build.
+The download links below point to this fork’s **1.11.16** release. It also adds multi-file copy/move and batch renaming; see the [release notes](docs/changelog/159-release-1.11.16.md).
 
 ## Feature Highlights
 
@@ -209,11 +209,11 @@ Make sure `~/.local/bin` is in `PATH`, or invoke `/Applications/MacEverything.ap
 
 #### Release Status and Downloads
 
-**Current release:** 1.11.15, available for Apple Silicon and Intel Macs.
+**Current release:** 1.11.16, available for Apple Silicon and Intel Macs.
 
-Download the appropriate DMG from the [v1.11.15 GitHub Release](https://github.com/ying-zhang/MacEverything/releases/tag/v1.11.15):
+Download the appropriate DMG from the [v1.11.16 GitHub Release](https://github.com/Ultraw/MacEverything/releases/tag/v1.11.16):
 
-1. Choose [MacEverything-arm64.dmg](https://github.com/ying-zhang/MacEverything/releases/download/v1.11.15/MacEverything-arm64.dmg) for Apple Silicon or [MacEverything-x86_64.dmg](https://github.com/ying-zhang/MacEverything/releases/download/v1.11.15/MacEverything-x86_64.dmg) for Intel
+1. Choose [MacEverything-arm64.dmg](https://github.com/Ultraw/MacEverything/releases/download/v1.11.16/MacEverything-arm64.dmg) for Apple Silicon or [MacEverything-x86_64.dmg](https://github.com/Ultraw/MacEverything/releases/download/v1.11.16/MacEverything-x86_64.dmg) for Intel
 2. Drag `MacEverything.app` to Applications
 3. On first launch choose **Quick Start** (selected folders only) or **Full Disk Search** (requires Full Disk Access)
 4. Wait for initial scan (~14 seconds)

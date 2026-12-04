@@ -487,3 +487,33 @@
 "Date Created" = "Date Created";
 "Result Columns" = "Result Columns";
 "Show time with dates" = "Show time with dates";
+
+"Copy %d Files" = "Copy %d Files";
+
+"Copy to Folder…" = "Copy to Folder…";
+
+"Move to Folder…" = "Move to Folder…";
+
+"Choose a destination for moving the selected files" = "Choose a destination for moving the selected files";
+
+"Choose a destination for copying the selected files" = "Choose a destination for copying the selected files";
+
+"Move Here" = "Move Here";
+
+"Copy Here" = "Copy Here";
+
+"Batch Rename" = "Batch Rename";
+
+"Rename %d Items" = "Rename %d Items";
+
+"Replace text in the selected filenames. Review the preview before applying." = "Replace text in the selected filenames. Review the preview before applying.";
+
+"Find text" = "Find text";
+
+"Replace with (empty removes text)" = "Replace with (empty removes text)";
+
+"No filenames match the text." = "No filenames match the text.";
+
+"Processing files…" = "Processing files…";
+
+"Some file operations could not be completed" = "Some file operations could not be completed";

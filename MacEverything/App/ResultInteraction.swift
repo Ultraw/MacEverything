@@ -185,6 +185,8 @@ enum GridNavigation {
 /// This preserves context menus and dragging while avoiding tap-gesture arbitration.
 struct ResultClickMonitor: NSViewRepresentable {
     let enabled: Bool
+    var dragURLs: [URL] = []
+    var preservesMultipleSelection = false
     let onMouseDown: (_ clickCount: Int, _ modifiers: NSEvent.ModifierFlags) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -208,7 +210,10 @@ struct ResultClickMonitor: NSViewRepresentable {
 
     final class Coordinator {
         var parent: ResultClickMonitor
-        weak var view: NSView?
+        weak var view: PassthroughView?
+        private var mouseDown: NSEvent?
+        private var pendingSelection = false
+        private var pendingURLs: [URL] = []
         private var monitor: Any?
 
         init(parent: ResultClickMonitor) {
@@ -217,14 +222,50 @@ struct ResultClickMonitor: NSViewRepresentable {
 
         func installMonitor() {
             guard monitor == nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
                 guard let self, self.parent.enabled,
                       let view = self.view,
                       event.window === view.window else { return event }
 
-                let location = view.convert(event.locationInWindow, from: nil)
-                guard view.bounds.contains(location) else { return event }
-                self.parent.onMouseDown(event.clickCount, event.modifierFlags)
+                switch event.type {
+                case .leftMouseDown:
+                    let location = view.convert(event.locationInWindow, from: nil)
+                    guard view.visibleRect.contains(location) else { return event }
+                    self.mouseDown = event
+                    self.pendingURLs = self.parent.dragURLs
+                    self.pendingSelection = self.parent.preservesMultipleSelection
+                        && event.clickCount == 1
+                        && event.modifierFlags.intersection([.command, .shift]).isEmpty
+                    if !self.pendingSelection {
+                        self.parent.onMouseDown(event.clickCount, event.modifierFlags)
+                    }
+                case .leftMouseDragged:
+                    guard let down = self.mouseDown, !self.pendingURLs.isEmpty,
+                          hypot(event.locationInWindow.x - down.locationInWindow.x,
+                                event.locationInWindow.y - down.locationInWindow.y) >= 4 else { return event }
+                    let location = view.convert(down.locationInWindow, from: nil)
+                    let items = self.pendingURLs.enumerated().map { index, url in
+                        let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+                        let image = NSWorkspace.shared.icon(forFile: url.path)
+                        item.setDraggingFrame(NSRect(x: location.x + CGFloat(index % 4) * 3,
+                                                     y: location.y + CGFloat(index % 4) * 3,
+                                                     width: 28, height: 28), contents: image)
+                        return item
+                    }
+                    self.mouseDown = nil
+                    self.pendingSelection = false
+                    self.pendingURLs = []
+                    view.beginDraggingSession(with: items, event: down, source: view)
+                    return nil
+                case .leftMouseUp:
+                    if self.mouseDown != nil, self.pendingSelection {
+                        self.parent.onMouseDown(1, event.modifierFlags)
+                    }
+                    self.mouseDown = nil
+                    self.pendingSelection = false
+                    self.pendingURLs = []
+                default: break
+                }
                 return event
             }
         }
@@ -241,7 +282,10 @@ struct ResultClickMonitor: NSViewRepresentable {
         }
     }
 
-    private final class PassthroughView: NSView {
+    final class PassthroughView: NSView, NSDraggingSource {
+        func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+            [.copy, .move, .link]
+        }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }

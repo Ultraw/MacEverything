@@ -1193,6 +1193,15 @@ class SearchViewModel: ObservableObject {
     }
 
     func requestRenameForSelected() {
+        let items = selectedItemsInDisplayOrder()
+        if items.count > 1 {
+            FileActions.renameFiles(items) { [weak self] changes in
+                for change in changes {
+                    self?.updateItemName(oldID: change.source.path, newName: change.destination.lastPathComponent)
+                }
+            }
+            return
+        }
         guard let id = selectedItemID else { return }
         renameRequestedItemID = id
     }

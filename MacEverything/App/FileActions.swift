@@ -137,6 +137,115 @@ enum FileActions {
         }
     }
 
+    private static var isChangingFiles = false
+
+    static func copyPaths(_ items: [FileItem]) {
+        guard !items.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(items.map(\.fullPath).joined(separator: "\n"), forType: .string)
+    }
+
+    static func transferFiles(_ items: [FileItem], move: Bool, onMoved: (([String]) -> Void)?) {
+        guard !items.isEmpty, !isChangingFiles else { return }
+        let picker = NSOpenPanel()
+        picker.canChooseFiles = false
+        picker.canChooseDirectories = true
+        picker.canCreateDirectories = true
+        picker.allowsMultipleSelection = false
+        picker.message = L10n.tr(move ? "Choose a destination for moving the selected files" : "Choose a destination for copying the selected files")
+        picker.prompt = L10n.tr(move ? "Move Here" : "Copy Here")
+        guard picker.runModal() == .OK, let destination = picker.url else { return }
+        let urls = items.map { URL(fileURLWithPath: $0.fullPath) }
+        runOperation({ FileOperationPlan.transfer(urls, to: destination, move: move) }) { changes in
+            if move {
+                for change in changes {
+                    MacSearchBridge.shared().refreshRenamedPath(from: change.source.path, to: change.destination.path)
+                }
+                // A selected folder may also include selected descendants in the results.
+                let removed = items.filter { item in
+                    changes.contains { item.fullPath == $0.source.path || item.fullPath.hasPrefix($0.source.path + "/") }
+                }.map(\.id)
+                onMoved?(removed)
+            }
+        }
+    }
+
+    static func renameFiles(_ items: [FileItem], onRenamed: @escaping ([FileOperationPlan.Change]) -> Void) {
+        guard !items.isEmpty, !isChangingFiles else { return }
+        let alert = NSAlert()
+        alert.messageText = L10n.tr("Batch Rename")
+        alert.informativeText = L10n.tr("Replace text in the selected filenames. Review the preview before applying.")
+        let fields = NSStackView()
+        fields.orientation = .vertical
+        fields.alignment = .leading
+        fields.spacing = 8
+        fields.frame = NSRect(x: 0, y: 0, width: 360, height: 100)
+        let find = NSTextField(string: "")
+        let replacement = NSTextField(string: "")
+        find.placeholderString = L10n.tr("Find text")
+        replacement.placeholderString = L10n.tr("Replace with (empty removes text)")
+        for field in [find, replacement] {
+            field.widthAnchor.constraint(equalToConstant: 360).isActive = true
+            fields.addArrangedSubview(field)
+        }
+        alert.accessoryView = fields
+        alert.addButton(withTitle: L10n.tr("Preview"))
+        alert.addButton(withTitle: L10n.tr("Cancel"))
+        alert.window.initialFirstResponder = find
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            let changes = try FileOperationPlan.renameChanges(items.map { URL(fileURLWithPath: $0.fullPath) },
+                                                             find: find.stringValue, replacement: replacement.stringValue)
+            guard !changes.isEmpty else {
+                showOperationFailures([L10n.tr("No filenames match the text.")])
+                return
+            }
+            let preview = NSAlert()
+            preview.messageText = L10n.tr("Rename %d Items", changes.count)
+            preview.informativeText = changes.prefix(8).map {
+                "\($0.source.path)\n→ \($0.destination.lastPathComponent)"
+            }.joined(separator: "\n\n") + (changes.count > 8 ? "\n\n…" : "")
+            preview.addButton(withTitle: L10n.tr("Rename"))
+            preview.addButton(withTitle: L10n.tr("Cancel"))
+            guard preview.runModal() == .alertFirstButtonReturn else { return }
+            runOperation({ FileOperationPlan.rename(changes) }, completion: onRenamed)
+        } catch {
+            showOperationFailures([error.localizedDescription])
+        }
+    }
+
+    private static func runOperation(_ operation: @escaping @Sendable () -> FileOperationPlan.Outcome,
+                                     completion: @escaping ([FileOperationPlan.Change]) -> Void) {
+        guard !isChangingFiles else { return }
+        isChangingFiles = true
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 85),
+                            styleMask: [.titled], backing: .buffered, defer: false)
+        panel.title = L10n.tr("Processing files…")
+        let indicator = NSProgressIndicator(frame: NSRect(x: 20, y: 30, width: 280, height: 16))
+        indicator.style = .bar
+        indicator.isIndeterminate = true
+        indicator.startAnimation(nil)
+        panel.contentView?.addSubview(indicator)
+        let owner = NSApp.keyWindow
+        if let owner { owner.beginSheet(panel) } else { panel.center(); panel.orderFront(nil) }
+        Task {
+            let outcome = await Task.detached(priority: .userInitiated, operation: operation).value
+            if let owner { owner.endSheet(panel) }
+            panel.orderOut(nil)
+            isChangingFiles = false
+            completion(outcome.changes)
+            if !outcome.failures.isEmpty { showOperationFailures(outcome.failures) }
+        }
+    }
+
+    private static func showOperationFailures(_ failures: [String]) {
+        let alert = NSAlert()
+        alert.messageText = L10n.tr("Some file operations could not be completed")
+        alert.informativeText = failures.prefix(5).joined(separator: "\n\n")
+            + (failures.count > 5 ? "\n\n… (\(failures.count))" : "")
+        alert.runModal()
+    }
+
     static func copyFiles(_ items: [FileItem]) {
         guard !items.isEmpty else { return }
         NSPasteboard.general.clearContents()
@@ -244,11 +353,30 @@ struct FileItemContextMenu: View {
         Button(fileActionTitle("Quick Look", multi: "Quick Look %d Items", count: actionItems.count)) {
             FileActions.quickLook(actionItems)
         }
-        Button(L10n.tr("Rename")) { onRename?() }
-            .disabled(onRename == nil || actionItems.count != 1)
+        Button(fileActionTitle("Rename", multi: "Rename %d Items", count: actionItems.count)) {
+            if actionItems.count == 1, let onRename {
+                onRename()
+            } else {
+                FileActions.renameFiles(actionItems) { changes in
+                    for change in changes {
+                        MacSearchBridge.shared().refreshRenamedPath(from: change.source.path, to: change.destination.path)
+                    }
+                    onDeleteItems?(changes.map { $0.source.path })
+                }
+            }
+        }
         Divider()
-        Button(fileActionTitle("Copy Path", multi: "Copy %d Full Paths", count: actionItems.count)) {
+        Button(fileActionTitle("Copy File", multi: "Copy %d Files", count: actionItems.count)) {
             FileActions.copyFiles(actionItems)
+        }
+        Button(L10n.tr("Copy to Folder…")) {
+            FileActions.transferFiles(actionItems, move: false, onMoved: nil)
+        }
+        Button(L10n.tr("Move to Folder…")) {
+            FileActions.transferFiles(actionItems, move: true, onMoved: onDeleteItems)
+        }
+        Button(fileActionTitle("Copy Path", multi: "Copy %d Full Paths", count: actionItems.count)) {
+            FileActions.copyPaths(actionItems)
         }
         Button(fileActionTitle("Copy Filename", multi: "Copy %d Filenames", count: actionItems.count)) {
             FileActions.copyFilenames(actionItems)
