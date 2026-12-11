@@ -11,7 +11,7 @@
 ///   Section Table: sectionCount * 24 bytes
 ///   Sections: contiguous SoA column data
 ///
-/// Designed for sub-second Phase 1 load: bulk fread() of each section,
+/// Phase 1 load: immutable string bytes are file-backed; mutable columns use fread(),
 /// direct installation via SearchEngine::loadRecordsV6().
 class FlatIndexWriter {
 public:
@@ -20,7 +20,7 @@ public:
     /// Load records from v6 file into engine.
     /// Phase 1 only — trigram indices are deferred to Phase 2.
     /// Returns false if file doesn't exist or is corrupt.
-    bool load(SearchEngine& engine, IndexMetadata* outMeta);
+    bool load(SearchEngine& engine, IndexMetadata* outMeta, bool mapStringData = true);
 
     /// Full rewrite of v6 file from engine snapshot.
     /// Uses tmp + fsync + rename for atomicity.

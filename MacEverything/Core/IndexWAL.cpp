@@ -12,9 +12,9 @@
 #if defined(__aarch64__) && defined(__APPLE__)
 #include <arm_acle.h>
 
-uint32_t IndexWAL::crc32(const void* data, size_t len) {
+uint32_t IndexWAL::crc32Extend(uint32_t previous, const void* data, size_t len) {
     auto* p = static_cast<const uint8_t*>(data);
-    uint32_t crc = 0xFFFFFFFF;
+    uint32_t crc = previous ^ 0xFFFFFFFF;
 
     // Process 8 bytes at a time using hardware CRC32 (ISO polynomial)
     while (len >= 8) {
@@ -64,10 +64,10 @@ static const std::array<std::array<uint32_t, 256>, 4>& getCRC32Tables() {
     return tables;
 }
 
-uint32_t IndexWAL::crc32(const void* data, size_t len) {
+uint32_t IndexWAL::crc32Extend(uint32_t previous, const void* data, size_t len) {
     const auto& tables = getCRC32Tables();
     auto* p = static_cast<const uint8_t*>(data);
-    uint32_t crc = 0xFFFFFFFF;
+    uint32_t crc = previous ^ 0xFFFFFFFF;
 
     // Process 4 bytes at a time
     while (len >= 4) {
@@ -427,4 +427,8 @@ bool IndexWAL::readRecord(FILE* f, FileRecord& r) {
     if (fread(&r.devId, sizeof(int32_t), 1, f) != 1) return false;
 
     return true;
+}
+
+uint32_t IndexWAL::crc32(const void* data, size_t len) {
+    return crc32Extend(0, data, len);
 }

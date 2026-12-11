@@ -1080,6 +1080,7 @@ std::string HttpServer::handleMemory() {
          << "},\"memory\":{";
 
     field(json, "totalApprox", m.totalApproxBytes, false);
+    field(json, "mappedStringBytes", m.mappedStringBytes);
     field(json, "origNamePool", m.origNamePoolBytes);
     field(json, "namePool", m.namePoolBytes);
     field(json, "pinyinInitialsPool", m.pinyinInitialsPoolBytes);

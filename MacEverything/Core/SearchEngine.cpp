@@ -86,6 +86,8 @@ SearchEngine::MemoryBreakdown SearchEngine::memoryBreakdown() const {
         return bytes;
     };
 
+    m.mappedStringBytes = origNamePool_.mappedBytes() + namePool_.mappedBytes() +
+                          pathPool_.mappedBytes() + pinyinInitialsPool_.mappedBytes();
     m.origNamePoolBytes = poolBytes(origNamePool_);
     m.namePoolBytes = poolBytes(namePool_);
     m.pinyinInitialsPoolBytes = poolBytes(pinyinInitialsPool_);
@@ -135,8 +137,8 @@ SearchEngine::MemoryBreakdown SearchEngine::memoryBreakdown() const {
         m.devIdsBytes + m.pathIndexApproxBytes + m.pathLookupApproxBytes +
         m.lowerPathLookupApproxBytes + m.nameTrigramApproxBytes +
         m.pinyinTrigramApproxBytes + m.pathTrigramApproxBytes +
-        m.pathIdxToRecordsBytes + m.extensionIndexApproxBytes +
-        m.cjkBigramApproxBytes;
+        m.pathIdxToRecordsBytes + m.extensionIndexApproxBytes + m.extensionIndexPostingBytes +
+        m.cjkBigramApproxBytes + m.cjkBigramPostingBytes;
     return m;
 }
 

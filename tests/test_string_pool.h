@@ -112,8 +112,13 @@ inline void runStringPoolTests() {
         pool.append("BBBB");
         pool.append("CCCC");
         // All data should be contiguous in rawBuffer
-        const char* buf = pool.rawBuffer();
-        CHECK(std::memcmp(buf, "AAAABBBBCCCC", 12) == 0);
+        size_t chunks = 0;
+        pool.forEachRawChunk([&](const char* buf, size_t size, size_t offset) {
+            CHECK(size == 12 && offset == 0);
+            CHECK(std::memcmp(buf, "AAAABBBBCCCC", 12) == 0);
+            ++chunks;
+        });
+        CHECK(chunks == 1);
         CHECK(pool.rawSize() == 12);
         std::cout << "  50g: Contiguous buffer           PASS\n";
     }

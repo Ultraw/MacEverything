@@ -21,34 +21,25 @@ bool FlatIndexWriter::exists() const {
 
 bool FlatIndexWriter::writeStringPoolSection(FILE* f, const StringPool& pool,
                                               uint32_t& outSize, uint32_t& outCRC) {
-    long startPos = ftell(f);
-    if (startPos < 0) return false;
-
-    if (pool.rawSize() > UINT32_MAX ||
-        pool.entryCount() > UINT32_MAX / sizeof(StringPool::Entry)) return false;
+    const size_t total = 8 + pool.rawSize() + size_t(pool.entryCount()) * sizeof(StringPool::Entry);
+    if (total > UINT32_MAX) return false;
+    outSize = static_cast<uint32_t>(total);
+    outCRC = 0;
+    auto writeChunk = [&](const void* data, size_t size) {
+        if (size && fwrite(data, 1, size, f) != size) return false;
+        outCRC = IndexWAL::crc32Extend(outCRC, data, size);
+        return true;
+    };
     uint32_t bufSize = static_cast<uint32_t>(pool.rawSize());
-    if (fwrite(&bufSize, sizeof(uint32_t), 1, f) != 1) return false;
-    if (bufSize > 0 && fwrite(pool.rawBuffer(), 1, bufSize, f) != bufSize) return false;
-
+    if (!writeChunk(&bufSize, sizeof(bufSize))) return false;
+    bool ok = true;
+    pool.forEachRawChunk([&](const char* data, size_t size, size_t) {
+        if (ok) ok = writeChunk(data, size);
+    });
+    if (!ok) return false;
     uint32_t entryCount = pool.entryCount();
-    if (fwrite(&entryCount, sizeof(uint32_t), 1, f) != 1) return false;
-    if (entryCount > 0) {
-        size_t entryBytes = entryCount * sizeof(StringPool::Entry);
-        if (fwrite(pool.entries(), 1, entryBytes, f) != entryBytes) return false;
-    }
-
-    long endPos = ftell(f);
-    if (endPos < startPos || static_cast<unsigned long>(endPos - startPos) > UINT32_MAX) return false;
-    outSize = static_cast<uint32_t>(endPos - startPos);
-
-    // Compute CRC over what we just wrote
-    std::vector<uint8_t> buf(outSize);
-    if (fseek(f, startPos, SEEK_SET) != 0) return false;
-    if (fread(buf.data(), 1, outSize, f) != outSize) return false;
-    outCRC = IndexWAL::crc32(buf.data(), outSize);
-    if (fseek(f, endPos, SEEK_SET) != 0) return false;
-
-    return true;
+    return writeChunk(&entryCount, sizeof(entryCount)) &&
+           writeChunk(pool.entries(), size_t(entryCount) * sizeof(StringPool::Entry));
 }
 
 bool FlatIndexWriter::readStringPoolSection(const uint8_t* data, size_t len, StringPool& pool) {
@@ -260,6 +251,10 @@ bool FlatIndexWriter::fullRewrite(SearchEngine& engine, const IndexMetadata& met
 
     bool durable = fflush(f) == 0;
     if (durable) durable = fsync(fileno(f)) == 0;
+    // Keep the exact freshly written inode alive across rename. Mapping failure
+    // does not invalidate a successful save; owned strings remain usable.
+    if (durable) fcntl(fileno(f), F_NOCACHE, 0);
+    auto writtenMapping = durable ? MappedFile::fromFd(fileno(f)) : nullptr;
     if (fclose(f) != 0) durable = false;
     if (!durable) {
         remove(tmpPath.c_str());
@@ -271,6 +266,9 @@ bool FlatIndexWriter::fullRewrite(SearchEngine& engine, const IndexMetadata& met
         return false;
     }
     if (!PathUtils::syncParentDirectory(path_)) return false;
+    engine.adoptV6StringStorage(snap, std::move(writtenMapping),
+                               {size_t(sections[0].offset + 4), size_t(sections[1].offset + 4),
+                                size_t(sections[2].offset + 4)});
 
     LOG_INFO("FlatIndexWriter", "v6 written: " << header.recordCount << " records ("
              << header.liveCount << " live), " << kSectionCount << " sections");
@@ -281,7 +279,7 @@ bool FlatIndexWriter::fullRewrite(SearchEngine& engine, const IndexMetadata& met
 // load — deserialize v6 file into SearchEngine via loadRecordsV6()
 // ---------------------------------------------------------------------------
 
-bool FlatIndexWriter::load(SearchEngine& engine, IndexMetadata* outMeta) {
+bool FlatIndexWriter::load(SearchEngine& engine, IndexMetadata* outMeta, bool mapStringData) {
     FILE* f = fopen(path_.c_str(), "rb");
     if (!f) return false;
 
@@ -374,47 +372,41 @@ bool FlatIndexWriter::load(SearchEngine& engine, IndexMetadata* outMeta) {
         return true;
     };
 
-    // Helper: read StringPool section directly into buffer+entries vectors, then move
+    // Map this exact open inode, not its pathname: an atomic rewrite may replace
+    // the path while existing readers continue to own the old generation.
+    auto mapping = mapStringData ? MappedFile::fromFd(fileno(f)) : nullptr;
+
+    // Verify mapped bytes in place; copy only the mutable entry table.
     auto readStringPoolDirect = [&](uint32_t sectionId, StringPool& pool, const char* name) -> bool {
         if (sectionIdx[sectionId] == 0xFFFFFFFF) {
             LOG_ERROR("FlatIndexWriter", "Missing section: " << name);
             return false;
         }
         const auto& entry = sections[sectionIdx[sectionId]];
-        // Read the entire section into a temp buffer for CRC verification
-        std::vector<uint8_t> raw(entry.byteLength);
-        if (entry.offset > static_cast<uint64_t>(std::numeric_limits<long>::max()) ||
-            fseek(f, static_cast<long>(entry.offset), SEEK_SET) != 0) return false;
-        if (fread(raw.data(), 1, entry.byteLength, f) != entry.byteLength) {
-            LOG_ERROR("FlatIndexWriter", "Failed to read section " << name);
+        std::vector<uint8_t> raw;
+        const uint8_t* data = nullptr;
+        if (mapping) {
+            data = reinterpret_cast<const uint8_t*>(mapping->data()) + entry.offset;
+        } else {
+            if (!readSectionRaw(sectionId, raw)) return false;
+            data = raw.data();
+        }
+        if (entry.byteLength < 8 || IndexWAL::crc32(data, entry.byteLength) != entry.crc32) {
+            LOG_ERROR("FlatIndexWriter", "Invalid string section " << name);
             return false;
         }
-        uint32_t actualCRC = IndexWAL::crc32(raw.data(), raw.size());
-        if (actualCRC != entry.crc32) {
-            LOG_ERROR("FlatIndexWriter", "CRC mismatch for section " << name);
-            return false;
-        }
-        // Parse: bufSize(4) + buffer(bufSize) + entryCount(4) + entries
-        size_t pos = 0;
-        if (entry.byteLength < 8) return false;
         uint32_t bufSize;
-        memcpy(&bufSize, raw.data() + pos, sizeof(uint32_t));
-        pos += sizeof(uint32_t);
-        if (pos + bufSize > entry.byteLength) return false;
-        // Move buffer data into a char vector
-        std::vector<char> buffer(bufSize);
-        if (bufSize > 0) memcpy(buffer.data(), raw.data() + pos, bufSize);
-        pos += bufSize;
-        if (pos + sizeof(uint32_t) > entry.byteLength) return false;
+        memcpy(&bufSize, data, sizeof(bufSize));
+        if (bufSize > entry.byteLength - 8) return false;
         uint32_t entryCount;
-        memcpy(&entryCount, raw.data() + pos, sizeof(uint32_t));
-        pos += sizeof(uint32_t);
+        memcpy(&entryCount, data + 4 + bufSize, sizeof(entryCount));
+        size_t pos = size_t(bufSize) + 8;
         if (entryCount > (entry.byteLength - pos) / sizeof(StringPool::Entry)) return false;
-        size_t entryBytes = static_cast<size_t>(entryCount) * sizeof(StringPool::Entry);
-        if (pos + entryBytes > entry.byteLength) return false;
         std::vector<StringPool::Entry> entries(entryCount);
-        if (entryCount > 0) memcpy(entries.data(), raw.data() + pos, entryBytes);
-        // Move into pool (zero-copy handoff)
+        if (entryCount) memcpy(entries.data(), data + pos, size_t(entryCount) * sizeof(StringPool::Entry));
+        if (mapping) return pool.loadMapped(mapping, entry.offset + 4, bufSize, std::move(entries));
+        std::vector<char> buffer(bufSize);
+        if (bufSize) memcpy(buffer.data(), data + 4, bufSize);
         pool.loadRaw(std::move(buffer), std::move(entries));
         return true;
     };

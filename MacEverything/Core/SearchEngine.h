@@ -2,6 +2,7 @@
 #include "FileRecord.h"
 #include "ContentIndex.h" // for Trigram type and extractTrigrams/makeTrigram
 #include "StringPool.h"
+#include <array>
 #include "SIMDSearch.h"
 #include <vector>
 #include <string>
@@ -140,6 +141,7 @@ public:
     const SearchEngineOptions& options() const { return options_; }
 
     struct MemoryBreakdown {
+        size_t mappedStringBytes = 0; // file-backed bytes, excluded from heap estimate
         size_t origNamePoolBytes = 0;
         size_t namePoolBytes = 0;
         size_t pinyinInitialsPoolBytes = 0;
@@ -219,8 +221,14 @@ public:
         std::vector<uint64_t> inodes;
         std::vector<int32_t> devIds;
         uint32_t liveCount;
+        uint64_t mutationEpoch = 0;
     };
     V6Snapshot snapshotForV6() const;
+    /// Adopt only a rewrite of the current generation; never overwrite changes
+    /// that arrived while disk I/O ran without the engine lock.
+    bool adoptV6StringStorage(const V6Snapshot& snapshot,
+                              std::shared_ptr<const MappedFile> mapping,
+                              const std::array<size_t, 3>& offsets);
 
     /// Case-insensitive substring search. Returns indices into the records array.
     /// If maxResults > 0, the returned window is the best maxResults matches.

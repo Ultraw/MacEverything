@@ -55,31 +55,8 @@ void SearchEngine::loadRecordsV6(StringPool&& origNamePool,
         }
     }
 
-    // Build pathIndex_ (lowercase full path -> record index)
-    // Parallelize full-path construction
-    unsigned numThreads = std::thread::hardware_concurrency();
-    if (numThreads < 1) numThreads = 1;
-    if (numThreads > 32) numThreads = 32;
-    size_t chunkSize = (n + numThreads - 1) / numThreads;
-    std::vector<std::string> loweredPaths(n);
-    {
-        std::vector<std::thread> pathThreads;
-        pathThreads.reserve(numThreads);
-        for (unsigned t = 0; t < numThreads; t++) {
-            size_t start = t * chunkSize;
-            size_t end = std::min(start + chunkSize, static_cast<size_t>(n));
-            if (start >= end) break;
-            pathThreads.emplace_back([this, &loweredPaths, start, end] {
-                for (size_t i = start; i < end; i++) {
-                    uint32_t idx = static_cast<uint32_t>(i);
-                    loweredPaths[i] = makeFullPath(lowerPathStr(pathPool_, pathIndices_[idx]),
-                                                   namePool_.view(idx));
-                }
-            });
-        }
-        for (auto& th : pathThreads) th.join();
-    }
-
+    // Hash one path at a time. A complete vector of full path strings costs
+    // hundreds of MiB at startup and is not needed by the hash index.
     // Insert into pathIndex_ and merge tombstone dedup (last-wins overwrites)
     pathIndex_.clear();
     pathIndexCollisions_.clear();
@@ -88,7 +65,8 @@ void SearchEngine::loadRecordsV6(StringPool&& origNamePool,
         pathIndex_.reserve(n);
         for (uint32_t i = 0; i < n; i++) {
             if (types_[i] == 0) continue;
-            setPathIndexUnlocked(loweredPaths[i], i);
+            setPathIndexUnlocked(makeFullPath(lowerPathStr(pathPool_, pathIndices_[i]),
+                                              namePool_.view(i)), i);
         }
 
         // Tombstone orphaned duplicates: records not in pathIndex_ as winners
@@ -313,5 +291,23 @@ SearchEngine::V6Snapshot SearchEngine::snapshotForV6() const {
     snap.inodes = inodes_;
     snap.devIds = devIds_;
     snap.liveCount = liveCount_.load(std::memory_order_relaxed);
+    snap.mutationEpoch = mutationEpoch_.load(std::memory_order_relaxed);
     return snap;
+}
+
+bool SearchEngine::adoptV6StringStorage(const V6Snapshot& snapshot,
+                                       std::shared_ptr<const MappedFile> mapping,
+                                       const std::array<size_t, 3>& offsets) {
+    if (!mapping) return false;
+    std::unique_lock lock(mutex_);
+    if (mutationEpoch_.load(std::memory_order_relaxed) != snapshot.mutationEpoch) return false;
+    std::array<StringPool*, 3> pools = {&origNamePool_, &namePool_, &pathPool_};
+    std::array<const StringPool*, 3> saved = {&snapshot.origNamePool, &snapshot.namePool, &snapshot.pathPool};
+    for (size_t i = 0; i < pools.size(); ++i) {
+        if (pools[i]->rawSize() != saved[i]->rawSize() ||
+            pools[i]->entryCount() != saved[i]->entryCount() ||
+            offsets[i] > mapping->size() || pools[i]->rawSize() > mapping->size() - offsets[i]) return false;
+    }
+    for (size_t i = 0; i < pools.size(); ++i) pools[i]->rebaseMapped(mapping, offsets[i]);
+    return true;
 }

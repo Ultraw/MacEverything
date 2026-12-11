@@ -174,3 +174,9 @@ test-swift-file-operations:
 	mkdir -p build/tests
 	xcrun swiftc MacEverything/App/FileOperationPlan.swift tests/test_file_operations.swift -o build/tests/test_file_operations
 	./build/tests/test_file_operations
+
+# Read-only comparison of a caller-supplied immutable v6 snapshot.
+build/benchmark-index-memory: benchmarks/bench_index_memory.cpp $(CORE_SRCS) $(CORE_HEADERS) Makefile $(RE2_PREFIX)/lib/libre2_bundle.a
+	mkdir -p build
+	$(CXX) $(CXXFLAGS) -DMAPPED_STRINGS $(RE2_CFLAGS) $(FRAMEWORKS) $(RE2_LDFLAGS) \
+		-IMacEverything/Core benchmarks/bench_index_memory.cpp $(CORE_SRCS) -o $@

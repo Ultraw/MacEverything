@@ -57,27 +57,22 @@ static void appendRecordV5(std::vector<uint8_t>& buf,
 // ─── StringPool I/O helpers ───
 
 bool PagedIndexWriter::writeStringPool(FILE* f, const StringPool& pool) {
-    // Buffer
+    if (pool.rawSize() > UINT32_MAX) return false;
     uint32_t bufSize = static_cast<uint32_t>(pool.rawSize());
     if (fwrite(&bufSize, 4, 1, f) != 1) return false;
-    if (bufSize > 0 && fwrite(pool.rawBuffer(), 1, bufSize, f) != bufSize) return false;
-
-    // Entries (each: offset(4) + length(2) = 6 bytes)
+    uint32_t crc = 0;
+    bool ok = true;
+    pool.forEachRawChunk([&](const char* data, size_t size, size_t) {
+        if (!ok) return;
+        ok = fwrite(data, 1, size, f) == size;
+        crc = IndexWAL::crc32Extend(crc, data, size);
+    });
+    if (!ok) return false;
     uint32_t entryCount = pool.entryCount();
     if (fwrite(&entryCount, 4, 1, f) != 1) return false;
-    if (entryCount > 0 && fwrite(pool.entries(), sizeof(StringPool::Entry), entryCount, f) != entryCount)
-        return false;
-
-    // CRC32 over buffer + entries
-    std::vector<uint8_t> crcData;
-    crcData.reserve(bufSize + entryCount * sizeof(StringPool::Entry));
-    if (bufSize > 0)
-        crcData.insert(crcData.end(), pool.rawBuffer(), pool.rawBuffer() + bufSize);
-    if (entryCount > 0) {
-        auto ep = reinterpret_cast<const uint8_t*>(pool.entries());
-        crcData.insert(crcData.end(), ep, ep + entryCount * sizeof(StringPool::Entry));
-    }
-    uint32_t crc = IndexWAL::crc32(crcData.data(), crcData.size());
+    const size_t entryBytes = size_t(entryCount) * sizeof(StringPool::Entry);
+    if (entryBytes && fwrite(pool.entries(), 1, entryBytes, f) != entryBytes) return false;
+    crc = IndexWAL::crc32Extend(crc, pool.entries(), entryBytes);
     if (fwrite(&crc, 4, 1, f) != 1) return false;
 
     return true;

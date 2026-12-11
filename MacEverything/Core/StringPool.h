@@ -6,9 +6,12 @@
 #include <vector>
 #include <unordered_map>
 #include <algorithm>
+#include <stdexcept>
+#include "MappedFile.h"
 
 /// Contiguous memory pool for strings.
-/// All strings are stored end-to-end in a single char buffer.
+/// Immutable mapped bytes plus a small owned append buffer. Entry offsets address
+/// their logical concatenation; strings never cross the segment boundary.
 /// Each string is referenced by an Entry {offset, length}.
 /// Supports append, tombstone (length=0), and compaction.
 class StringPool {
@@ -23,16 +26,21 @@ public:
     };
 
     StringPool() = default;
-    StringPool(StringPool&&) = default;
-    StringPool& operator=(StringPool&&) = default;
+    StringPool(StringPool&& other) noexcept { swap(other); }
+    StringPool& operator=(StringPool&& other) noexcept {
+        if (this != &other) { StringPool moved(std::move(other)); swap(moved); }
+        return *this;
+    }
     StringPool(const StringPool&) = default;
     StringPool& operator=(const StringPool&) = default;
 
     /// Append a string to the pool. Returns the entry index.
     uint32_t append(const char* data, uint16_t len) {
+        if (rawSize() > UINT32_MAX - static_cast<size_t>(len) || entries_.size() >= UINT32_MAX)
+            throw std::length_error("StringPool exceeds v6 offset capacity");
         uint32_t idx = static_cast<uint32_t>(entries_.size());
-        uint32_t off = static_cast<uint32_t>(buffer_.size());
-        buffer_.insert(buffer_.end(), data, data + len);
+        uint32_t off = static_cast<uint32_t>(rawSize());
+        if (len) buffer_.insert(buffer_.end(), data, data + len);
         entries_.push_back({off, len});
         return idx;
     }
@@ -71,45 +79,52 @@ public:
     const char* data(size_t idx) const {
         if (idx >= entries_.size()) return "";
         auto& e = entries_[idx];
-        if (!entryInBounds(e, buffer_.size())) return "";
-        return buffer_.data() + e.offset;
+        if (!validEntry(e)) return "";
+        return pointerFor(e);
     }
 
     /// Length of entry idx (0 if tombstoned or out-of-bounds).
     uint16_t length(size_t idx) const {
         if (idx >= entries_.size()) return 0;
         auto& e = entries_[idx];
-        if (!entryInBounds(e, buffer_.size())) return 0;
+        if (!validEntry(e)) return 0;
         return e.length;
     }
 
     /// Whether entry idx is live (not tombstoned and not corrupt).
     bool isLive(size_t idx) const {
         return idx < entries_.size() && entries_[idx].length > 0 &&
-               entryInBounds(entries_[idx], buffer_.size());
+               validEntry(entries_[idx]);
     }
 
     /// Get a string_view for entry idx.
     std::string_view view(size_t idx) const {
         if (idx >= entries_.size()) return {};
         auto& e = entries_[idx];
-        if (!entryInBounds(e, buffer_.size())) return {};
-        return {buffer_.data() + e.offset, e.length};
+        if (!validEntry(e)) return {};
+        return {pointerFor(e), e.length};
     }
 
     /// Get a std::string copy for entry idx.
     std::string str(size_t idx) const {
         if (idx >= entries_.size()) return {};
         auto& e = entries_[idx];
-        if (!entryInBounds(e, buffer_.size())) return {};
-        return std::string(buffer_.data() + e.offset, e.length);
+        if (!validEntry(e)) return {};
+        return std::string(pointerFor(e), e.length);
     }
 
-    /// Raw contiguous buffer pointer. All strings are packed here.
-    const char* rawBuffer() const { return buffer_.data(); }
+    /// Enumerate contiguous segments with their logical offsets. Never copies
+    /// the mapped base, even after incremental additions.
+    template<class Fn> void forEachRawChunk(Fn&& fn) const {
+        if (mappedSize_) fn(mapping_->data() + mappedOffset_, mappedSize_, size_t{0});
+        if (!buffer_.empty()) fn(buffer_.data(), buffer_.size(), mappedSize_);
+    }
+
+    /// File-backed bytes, reported separately from heap capacity.
+    size_t mappedBytes() const { return mappedSize_; }
 
     /// Total size of the raw buffer in bytes.
-    size_t rawSize() const { return buffer_.size(); }
+    size_t rawSize() const { return mappedSize_ + buffer_.size(); }
 
     /// Allocated capacity of the raw buffer in bytes.
     size_t rawCapacity() const { return buffer_.capacity(); }
@@ -125,7 +140,7 @@ public:
 
     /// Pre-allocate buffer and entry storage.
     void reserve(size_t totalBytes, size_t entryCount) {
-        buffer_.reserve(totalBytes);
+        buffer_.reserve(totalBytes > mappedSize_ ? totalBytes - mappedSize_ : 0);
         entries_.reserve(entryCount);
     }
 
@@ -145,19 +160,50 @@ public:
     /// Used by v5 persistence to restore a StringPool from on-disk buffer+entries.
     void loadRaw(const char* buffer, size_t bufferSize,
                  const Entry* entries, uint32_t entryCount) {
-        buffer_.assign(buffer, buffer + bufferSize);
-        entries_.assign(entries, entries + entryCount);
+        clear();
+        if (bufferSize) buffer_.assign(buffer, buffer + bufferSize);
+        if (entryCount) entries_.assign(entries, entries + entryCount);
     }
 
     /// Move-based bulk load (zero-copy from pre-read vectors).
     /// Used by v6 persistence for direct I/O without intermediate copies.
     void loadRaw(std::vector<char>&& buffer, std::vector<Entry>&& entries) {
+        clear();
         buffer_ = std::move(buffer);
         entries_ = std::move(entries);
     }
 
+    /// Install an immutable base without copying its bytes. Entry metadata
+    /// stays owned so tombstones cannot modify a shared snapshot or the file.
+    bool loadMapped(std::shared_ptr<const MappedFile> mapping, size_t offset,
+                    size_t bytes, std::vector<Entry> entries) {
+        if (!mapping || offset > mapping->size() || bytes > mapping->size() - offset ||
+            bytes > UINT32_MAX || entries.size() > UINT32_MAX) return false;
+        for (const auto& entry : entries) if (!entryInBounds(entry, bytes)) return false;
+        std::vector<char>().swap(buffer_);
+        entries_ = std::move(entries);
+        mapping_ = std::move(mapping);
+        mappedOffset_ = offset;
+        mappedSize_ = bytes;
+        return true;
+    }
+
+    /// Rebase the unchanged logical bytes after an atomic rewrite. The caller
+    /// verifies the generation; mutable entries (including tombstones) stay put.
+    bool rebaseMapped(std::shared_ptr<const MappedFile> mapping, size_t offset) {
+        const size_t bytes = rawSize();
+        if (!mapping || offset > mapping->size() || bytes > mapping->size() - offset) return false;
+        mapping_ = std::move(mapping);
+        mappedOffset_ = offset;
+        mappedSize_ = bytes;
+        std::vector<char>().swap(buffer_);
+        return true;
+    }
+
     /// Clear all entries and buffer.
     void clear() {
+        mapping_.reset();
+        mappedOffset_ = mappedSize_ = 0;
         buffer_.clear();
         entries_.clear();
     }
@@ -168,6 +214,26 @@ public:
     CompactResult compact(const std::vector<bool>& liveMask) const;
 
 private:
+    bool validEntry(const Entry& e) const {
+        if (!entryInBounds(e, rawSize())) return false;
+        return e.offset >= mappedSize_ ||
+               static_cast<uint64_t>(e.offset) + e.length <= mappedSize_;
+    }
+    const char* pointerFor(const Entry& e) const {
+        if (e.length == 0) return "";
+        return e.offset < mappedSize_ ? mapping_->data() + mappedOffset_ + e.offset
+                                     : buffer_.data() + (e.offset - mappedSize_);
+    }
+    void swap(StringPool& other) noexcept {
+        buffer_.swap(other.buffer_);
+        entries_.swap(other.entries_);
+        mapping_.swap(other.mapping_);
+        std::swap(mappedOffset_, other.mappedOffset_);
+        std::swap(mappedSize_, other.mappedSize_);
+    }
+    std::shared_ptr<const MappedFile> mapping_;
+    size_t mappedOffset_ = 0;
+    size_t mappedSize_ = 0;
     std::vector<char> buffer_;
     std::vector<Entry> entries_;
 };
@@ -185,7 +251,7 @@ inline StringPool::CompactResult StringPool::compact(const std::vector<bool>& li
     size_t liveCount = 0;
     for (size_t i = 0; i < entries_.size(); i++) {
         if (i < liveMask.size() && liveMask[i] && entries_[i].length > 0 &&
-            entryInBounds(entries_[i], buffer_.size())) {
+            validEntry(entries_[i])) {
             liveBytes += entries_[i].length;
             liveCount++;
         }
@@ -193,9 +259,9 @@ inline StringPool::CompactResult StringPool::compact(const std::vector<bool>& li
     result.compacted.reserve(liveBytes, liveCount);
     for (size_t i = 0; i < entries_.size(); i++) {
         if (i < liveMask.size() && liveMask[i] && entries_[i].length > 0 &&
-            entryInBounds(entries_[i], buffer_.size())) {
+            validEntry(entries_[i])) {
             uint32_t newIdx = result.compacted.append(
-                buffer_.data() + entries_[i].offset, entries_[i].length);
+                pointerFor(entries_[i]), entries_[i].length);
             result.remap[i] = newIdx;
         }
     }

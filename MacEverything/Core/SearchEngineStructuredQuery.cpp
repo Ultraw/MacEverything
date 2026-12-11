@@ -301,8 +301,12 @@ void SearchEngine::queryStructured(const ParsedQuery& pq,
         // with SIMD for substring mode; anchored modes scan entries directly.
         if (pq.nameKind == PathSegmentKind::SUBSTRING && namePattern.size() >= 3) {
             std::vector<size_t> hitOffsets;
-            me::simdFindAll(namePool_.rawBuffer(), namePool_.rawSize(),
-                            namePattern.data(), namePattern.size(), hitOffsets);
+            namePool_.forEachRawChunk([&](const char* data, size_t size, size_t offset) {
+                if (cancel.cancelled()) return;
+                const size_t start = hitOffsets.size();
+                me::simdFindAll(data, size, namePattern.data(), namePattern.size(), hitOffsets);
+                for (size_t i = start; i < hitOffsets.size(); ++i) hitOffsets[i] += offset;
+            });
 
             if (cancel.cancelled()) return;
 
