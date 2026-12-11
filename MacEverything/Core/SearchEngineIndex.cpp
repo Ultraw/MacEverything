@@ -111,9 +111,10 @@ std::vector<uint32_t> SearchEngine::unionPostingListsMulti(
 // ---------------------------------------------------------------------------
 
 std::unordered_map<Trigram, PostingList>
-SearchEngine::buildTrigramIndexFromData(const std::vector<uint8_t>& types,
+SearchEngine::buildTrigramIndexFromData(const DiskVector<uint8_t>& types,
                                         const StringPool& namePool, bool diskBacked) {
     std::unordered_map<Trigram, PostingList> index;
+    auto enumerate = [&](auto emit) {
     for (uint32_t i = 0; i < namePool.entryCount(); i++) {
         if (types[i] == 0 || !namePool.isLive(i)) continue;
         std::string_view sv = namePool.view(i);
@@ -121,12 +122,13 @@ SearchEngine::buildTrigramIndexFromData(const std::vector<uint8_t>& types,
         std::sort(trigrams.begin(), trigrams.end());
         trigrams.erase(std::unique(trigrams.begin(), trigrams.end()), trigrams.end());
         for (Trigram t : trigrams) {
-            index[t].push_back(i);
+            emit(t, i);
         }
     }
-    if (diskBacked && !freezePostingIndex(index)) {
-        LOG_WARN("SearchEngine", "Disk postings unavailable; retaining owned search index");
-    }
+    };
+    if (diskBacked && buildDiskPostingIndex(index, enumerate)) return index;
+    if (diskBacked) LOG_WARN("SearchEngine", "Disk posting build unavailable; retaining owned search index");
+    enumerate([&](Trigram key, uint32_t id) { index[key].push_back(id); });
     return index;
 }
 
@@ -259,23 +261,24 @@ static std::string extractExtFromName(const char* data, uint16_t len) {
     return std::string(data + dotPos + 1, len - dotPos - 1);
 }
 
-std::unordered_map<std::string, std::vector<uint32_t>>
-SearchEngine::buildExtensionIndexFromData(const std::vector<uint8_t>& types,
-                                           const StringPool& namePool) {
-    std::unordered_map<std::string, std::vector<uint32_t>> index;
-    for (uint32_t i = 0; i < namePool.entryCount(); i++) {
-        if (types[i] == 0 || !namePool.isLive(i)) continue;
-        std::string ext = extractExtFromName(namePool.data(i), namePool.length(i));
-        if (!ext.empty()) {
-            index[ext].push_back(i);
+std::unordered_map<std::string, PostingList>
+SearchEngine::buildExtensionIndexFromData(const DiskVector<uint8_t>& types,
+                                           const StringPool& namePool, bool diskBacked) {
+    std::unordered_map<std::string, PostingList> index;
+    auto enumerate = [&](auto emit) {
+        for (uint32_t i = 0; i < namePool.entryCount(); ++i) {
+            if (types[i] == 0 || !namePool.isLive(i)) continue;
+            auto ext = extractExtFromName(namePool.data(i), namePool.length(i));
+            if (!ext.empty()) emit(ext, i);
         }
-    }
-    // Posting lists are already in order since we iterate i = 0..N
+    };
+    if (diskBacked && buildDiskPostingIndex(index, enumerate)) return index;
+    enumerate([&](const std::string& key, uint32_t id) { index[key].push_back(id); });
     return index;
 }
 
 void SearchEngine::buildExtensionIndex() {
-    extensionIndex_ = buildExtensionIndexFromData(types_, namePool_);
+    extensionIndex_ = buildExtensionIndexFromData(types_, namePool_, options_.enableDiskBackedPostings);
 }
 
 void SearchEngine::addExtensionForRecord(uint32_t idx) {
@@ -283,8 +286,7 @@ void SearchEngine::addExtensionForRecord(uint32_t idx) {
     std::string ext = extractExtFromName(namePool_.data(idx), namePool_.length(idx));
     if (ext.empty()) return;
     auto& list = extensionIndex_[ext];
-    auto pos = std::lower_bound(list.begin(), list.end(), idx);
-    list.insert(pos, idx);
+    list.insertValue(idx);
 }
 
 void SearchEngine::removeExtensionForRecord(uint32_t idx) {
@@ -300,10 +302,7 @@ void SearchEngine::removeExtensionForRecord(uint32_t idx,
     auto it = extensionIndex_.find(ext);
     if (it != extensionIndex_.end()) {
         auto& list = it->second;
-        auto pos = std::lower_bound(list.begin(), list.end(), idx);
-        if (pos != list.end() && *pos == idx) {
-            list.erase(pos);
-        }
+        list.eraseValue(idx);
         if (list.empty()) {
             extensionIndex_.erase(it);
         }
@@ -317,6 +316,7 @@ void SearchEngine::removeExtensionForRecord(uint32_t idx,
 std::unordered_map<Trigram, PostingList>
 SearchEngine::buildPathTrigramIndexFromData(const StringPool& pathPool, bool diskBacked) {
     std::unordered_map<Trigram, PostingList> index;
+    auto enumerate = [&](auto emit) {
     for (uint32_t pi = 0; pi < pathPool.entryCount(); pi++) {
         if (!pathPool.isLive(pi)) continue;
         std::string lp = lowerPathStr(pathPool, pi);
@@ -324,31 +324,21 @@ SearchEngine::buildPathTrigramIndexFromData(const StringPool& pathPool, bool dis
         std::sort(trigrams.begin(), trigrams.end());
         trigrams.erase(std::unique(trigrams.begin(), trigrams.end()), trigrams.end());
         for (Trigram t : trigrams) {
-            index[t].push_back(pi);
+            emit(t, pi);
         }
     }
-    if (diskBacked && !freezePostingIndex(index)) {
-        LOG_WARN("SearchEngine", "Disk postings unavailable; retaining owned search index");
-    }
+    };
+    if (diskBacked && buildDiskPostingIndex(index, enumerate)) return index;
+    if (diskBacked) LOG_WARN("SearchEngine", "Disk posting build unavailable; retaining owned search index");
+    enumerate([&](Trigram key, uint32_t id) { index[key].push_back(id); });
     return index;
 }
 
-std::vector<std::vector<uint32_t>>
-SearchEngine::buildPathIdxToRecordsFromData(const std::vector<uint8_t>& types,
-                                            const std::vector<uint32_t>& pathIndices,
+DiskRecordGroups
+SearchEngine::buildPathIdxToRecordsFromData(const DiskVector<uint8_t>& types,
+                                            const DiskVector<uint32_t>& pathIndices,
                                             uint32_t pathPoolSize) {
-    std::vector<std::vector<uint32_t>> mapping(pathPoolSize);
-    for (size_t i = 0; i < types.size(); i++) {
-        if (types[i] == 0) continue;
-        uint32_t pi = pathIndices[i];
-        if (pi < mapping.size()) {
-            mapping[pi].push_back(static_cast<uint32_t>(i));
-        }
-    }
-    for (auto& list : mapping) {
-        std::sort(list.begin(), list.end());
-    }
-    return mapping;
+    return DiskRecordGroups::build(types, pathIndices, pathPoolSize);
 }
 
 void SearchEngine::buildPathTrigramIndex() {
@@ -375,9 +365,7 @@ void SearchEngine::addPathTrigramsForRecord(uint32_t idx) {
     if (pi >= pathIdxToRecords_.size()) {
         pathIdxToRecords_.resize(pi + 1);
     }
-    auto& list = pathIdxToRecords_[pi];
-    auto pos = std::lower_bound(list.begin(), list.end(), idx);
-    list.insert(pos, idx);
+    pathIdxToRecords_.insert(pi, idx);
 }
 
 void SearchEngine::removePathTrigramsForRecord(uint32_t idx) {
@@ -385,11 +373,7 @@ void SearchEngine::removePathTrigramsForRecord(uint32_t idx) {
     if (idx >= pathIndices_.size()) return;
     uint32_t pi = pathIndices_[idx];
     if (pi >= pathIdxToRecords_.size()) return;
-    auto& list = pathIdxToRecords_[pi];
-    auto pos = std::lower_bound(list.begin(), list.end(), idx);
-    if (pos != list.end() && *pos == idx) {
-        list.erase(pos);
-    }
+    pathIdxToRecords_.erase(pi, idx);
 }
 
 void SearchEngine::ensurePathTrigramsForPathIdx(uint32_t pathIdx) {
@@ -484,19 +468,21 @@ void SearchEngine::removeCJKBigramsForRecord(uint32_t idx, const char* data, uin
 }
 
 std::unordered_map<uint64_t, PostingList> SearchEngine::buildCJKBigramIndexFromData(
-    const std::vector<uint8_t>& types, const StringPool& namePool, bool diskBacked) {
+    const DiskVector<uint8_t>& types, const StringPool& namePool, bool diskBacked) {
     std::unordered_map<uint64_t, PostingList> index;
+    auto enumerate = [&](auto emit) {
     for (uint32_t i = 0; i < namePool.entryCount(); i++) {
         if (i >= types.size() || types[i] == 0) continue;
         if (!namePool.isLive(i)) continue;
         auto bigrams = extractCJKBigrams(namePool.data(i), namePool.length(i));
         for (uint64_t bg : bigrams) {
-            index[bg].push_back(i);
+            emit(bg, i);
         }
     }
-    if (diskBacked && !freezePostingIndex(index)) {
-        LOG_WARN("SearchEngine", "Disk postings unavailable; retaining owned search index");
-    }
+    };
+    if (diskBacked && buildDiskPostingIndex(index, enumerate)) return index;
+    if (diskBacked) LOG_WARN("SearchEngine", "Disk posting build unavailable; retaining owned search index");
+    enumerate([&](uint64_t key, uint32_t id) { index[key].push_back(id); });
     return index;
 }
 
@@ -522,5 +508,25 @@ std::vector<uint32_t> SearchEngine::getDirtyPageNumbers() const {
 
 void SearchEngine::clearDirtyPages() {
     std::unique_lock lock(mutex_);
+    flushMappedStorageUnlocked();
     std::fill(dirtyPages_.begin(), dirtyPages_.end(), false);
+}
+
+// A soft merge trigger, not a construction-peak limit. Bulk rescans force the
+// check; ordinary changes amortize the key scan across 4096 mutations.
+void SearchEngine::maybeRepackPostingsUnlocked(bool forceCheck) {
+    if (!options_.enableDiskBackedPostings || phase2Pending_.load(std::memory_order_relaxed)) return;
+    if (!forceCheck && ++postingMutationsSinceCheck_ < 4096) return;
+    postingMutationsSinceCheck_ = 0;
+    size_t bytes = 0;
+    auto count = [&](const auto& index) { for (const auto& [_, list] : index) bytes += list.heapBytes(); };
+    count(nameTrigramIndex_); count(pinyinInitialsTrigramIndex_); count(pathTrigramIndex_);
+    count(cjkBigramIndex_); count(extensionIndex_);
+    if (bytes < 4 * 1024 * 1024) return;
+    bool ok = true;
+    auto freeze = [&](auto& index) { if (!freezePostingIndex(index, 1)) ok = false; };
+    freeze(nameTrigramIndex_); freeze(pinyinInitialsTrigramIndex_); freeze(pathTrigramIndex_);
+    freeze(cjkBigramIndex_); freeze(extensionIndex_);
+    flushMappedStorageUnlocked();
+    if (!ok) LOG_WARN("SearchEngine", "Posting delta merge deferred after temporary storage failure");
 }

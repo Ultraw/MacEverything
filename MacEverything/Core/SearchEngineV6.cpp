@@ -1,4 +1,5 @@
 #include "SearchEngine.h"
+#include "IndexBuildMemory.h"
 #include "StringUtils.h"
 #include "Logger.h"
 #include <algorithm>
@@ -13,13 +14,13 @@
 
 void SearchEngine::loadRecordsV6(StringPool&& origNamePool,
                                   StringPool&& namePool,
-                                  std::vector<uint32_t>&& pathIndices,
+                                  DiskVector<uint32_t>&& pathIndices,
                                   StringPool&& pathPool,
-                                  std::vector<uint8_t>&& types,
-                                  std::vector<uint64_t>&& sizes,
-                                  std::vector<int64_t>&& modTimes,
-                                  std::vector<uint64_t>&& inodes,
-                                  std::vector<int32_t>&& devIds) {
+                                  DiskVector<uint8_t>&& types,
+                                  DiskVector<uint64_t>&& sizes,
+                                  DiskVector<int64_t>&& modTimes,
+                                  DiskVector<uint64_t>&& inodes,
+                                  DiskVector<int32_t>&& devIds) {
     std::unique_lock lock(mutex_);
 
     uint32_t n = origNamePool.entryCount();
@@ -94,6 +95,7 @@ void SearchEngine::loadRecordsV6(StringPool&& origNamePool,
     liveCount_.store(actualLive, std::memory_order_relaxed);
 
     // Phase 2: defer trigram index building to background
+    flushMappedStorageUnlocked();
     phase2Pending_.store(true, std::memory_order_release);
     phase2StartRecordCount_ = static_cast<uint32_t>(types_.size());
 
@@ -109,6 +111,7 @@ void SearchEngine::loadRecordsV6(StringPool&& origNamePool,
 }
 
 void SearchEngine::completePhase2() {
+    ScopedIndexBuildReclaim reclaim(liveCount_.load(std::memory_order_relaxed) >= 100000);
     if (!phase2Pending_.load(std::memory_order_acquire)) return;
 
     {
@@ -161,12 +164,12 @@ void SearchEngine::completePhase2() {
     // Snapshot data needed for building indices (under shared lock)
     // Only snapshot types_ (lightweight ~5MB for 5.5M records) instead of
     // the full SoA data (~440MB if using FileRecord structs).
-    std::vector<uint8_t> snapTypes;
-    std::vector<int64_t> snapModTimes;
+    DiskVector<uint8_t> snapTypes;
+    DiskVector<int64_t> snapModTimes;
     StringPool snapNamePool;
     StringPool snapOrigNamePool;
     StringPool snapPathPool;
-    std::vector<uint32_t> snapPathIndices;
+    DiskVector<uint32_t> snapPathIndices;
     uint32_t snapPathPoolSize;
     uint32_t snapSize;
     uint64_t snapCompactionGen = 0;
@@ -192,13 +195,13 @@ void SearchEngine::completePhase2() {
         pinyinInitialsTrigramIndex = buildTrigramIndexFromData(snapTypes, pinyinInitialsPool, options_.enableDiskBackedPostings);
     }
     std::unordered_map<Trigram, PostingList> pathTrigramIndex;
-    std::vector<std::vector<uint32_t>> pathIdxToRecords;
+    DiskRecordGroups pathIdxToRecords;
     if (options_.enablePathTrigramIndex) {
         pathTrigramIndex = buildPathTrigramIndexFromData(snapPathPool, options_.enableDiskBackedPostings);
         pathIdxToRecords = buildPathIdxToRecordsFromData(snapTypes, snapPathIndices, snapPathPoolSize);
     }
     auto recentCache = buildRecentCacheFromData(snapTypes, snapModTimes, kRecentCacheSize);
-    auto extensionIndex = buildExtensionIndexFromData(snapTypes, snapNamePool);
+    auto extensionIndex = buildExtensionIndexFromData(snapTypes, snapNamePool, options_.enableDiskBackedPostings);
     auto cjkBigramIndex = buildCJKBigramIndexFromData(snapTypes, snapNamePool, options_.enableDiskBackedPostings);
 
     LOG_INFO("SearchEngine", "Phase 2: indices built, swapping under lock...");
@@ -271,6 +274,7 @@ void SearchEngine::completePhase2() {
         }
         recentCache_ = buildRecentCacheFromData(types_, modTimes_, kRecentCacheSize);
 
+        flushMappedStorageUnlocked();
         phase2Pending_.store(false, std::memory_order_release);
 
         LOG_INFO("SearchEngine", "Phase 2 complete: replayed " << replayCount

@@ -1,4 +1,5 @@
 #pragma once
+#include "DiskHashMap.h"
 #include <string>
 #include <vector>
 #include <cstdint>
@@ -110,7 +111,7 @@ public:
     void removeFileInternal(uint32_t fileIndex);
 
     /// Remap fileIndices after SearchEngine compaction. Thread-safe.
-    void remapFileIndices(const std::unordered_map<uint32_t, uint32_t>& remap);
+    void remapFileIndices(const DiskHashMap<uint32_t, uint32_t>& remap);
 
     /// Mark the interval in which SearchEngine indices and content indices may differ.
     /// Callers must begin before compacting SearchEngine and end after remapping this index.

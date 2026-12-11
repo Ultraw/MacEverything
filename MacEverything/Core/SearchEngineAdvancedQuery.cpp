@@ -686,7 +686,7 @@ static void sortUnique(std::vector<uint32_t>& values) {
 }
 
 static bool appendUntilThreshold(std::vector<uint32_t>& dest,
-                                 const std::vector<uint32_t>& src,
+                                 std::span<const uint32_t> src,
                                  size_t threshold) {
     if (src.empty()) return true;
     if (dest.size() + src.size() > threshold) return false;

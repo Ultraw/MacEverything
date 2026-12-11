@@ -8,6 +8,45 @@
 template<class Map>
 bool freezePostingIndex(Map&, size_t minimumCount = 64, const char* directory = nullptr);
 
+// Most frozen lists have no mutable IDs at all. Allocate delta containers only
+// when they are used, instead of embedding two vector objects in every key node.
+class LazyPostingIds {
+public:
+    using Iterator = std::vector<uint32_t>::iterator;
+    LazyPostingIds() = default;
+    LazyPostingIds(const LazyPostingIds& other) {
+        if (other.values_) values_ = std::make_unique<std::vector<uint32_t>>(*other.values_);
+    }
+    LazyPostingIds& operator=(const LazyPostingIds& other) {
+        if (this != &other) { LazyPostingIds copy(other); swap(copy); } return *this;
+    }
+    const std::vector<uint32_t>& vector() const {
+        static const std::vector<uint32_t> empty;
+        return values_ ? *values_ : empty;
+    }
+    size_t size() const { return vector().size(); }
+    bool empty() const { return vector().empty(); }
+    size_t capacity() const { return vector().capacity(); }
+    size_t heapBytes() const { return values_ ? sizeof(*values_) + capacity()*sizeof(uint32_t) : 0; }
+    uint32_t back() const { return vector().back(); }
+    uint32_t operator[](size_t i) const { return vector()[i]; }
+    auto begin() const { return vector().begin(); }
+    auto end() const { return vector().end(); }
+    auto begin() { return writable().begin(); }
+    auto end() { return writable().end(); }
+    void push_back(uint32_t id) { writable().push_back(id); }
+    void insert(Iterator at, uint32_t id) { writable().insert(at,id); }
+    void erase(Iterator at) { values_->erase(at); }
+    void clear() { values_.reset(); }
+    void swap(LazyPostingIds& other) noexcept { values_.swap(other.values_); }
+private:
+    std::vector<uint32_t>& writable() {
+        if (!values_) values_ = std::make_unique<std::vector<uint32_t>>();
+        return *values_;
+    }
+    std::unique_ptr<std::vector<uint32_t>> values_;
+};
+
 /// Sorted unique record IDs: an immutable, block-delta encoded base plus small
 /// sorted additions/deletions. Readers never expand the entire base into RAM.
 /// As with the engine's previous vectors, mutation requires external locking.
@@ -148,12 +187,12 @@ public:
     const_iterator end() const { return const_iterator(this, true); }
     size_t size() const { return size_t(baseCount_) + values_.size() - removed_.size(); }
     bool empty() const { return size() == 0; }
-    size_t capacity() const { return values_.capacity() + removed_.capacity(); }
-    size_t heapBytes() const { return capacity() * sizeof(uint32_t); }
+    size_t capacity() const { return heapBytes() / sizeof(uint32_t); }
+    size_t heapBytes() const { return values_.heapBytes() + removed_.heapBytes(); }
     size_t mappedBytes() const { return mapping_ ? byteLength_ : 0; }
-    const std::vector<uint32_t>* ownedValues() const { return mapping_ ? nullptr : &values_; }
+    const std::vector<uint32_t>* ownedValues() const { return mapping_ ? nullptr : &values_.vector(); }
     std::vector<uint32_t> toVector() const {
-        if (!mapping_) return values_;
+        if (!mapping_) return values_.vector();
         std::vector<uint32_t> result;
         result.reserve(size());
         for (uint32_t id : *this) result.push_back(id);
@@ -237,8 +276,8 @@ private:
         offset_ = offset;
         byteLength_ = bytes;
         baseCount_ = count;
-        std::vector<uint32_t>().swap(values_);
-        std::vector<uint32_t>().swap(removed_);
+        values_.clear();
+        removed_.clear();
     }
     bool baseContains(uint32_t value) const {
         BaseCursor cursor(this);
@@ -256,5 +295,5 @@ private:
     std::shared_ptr<const MappedFile> mapping_;
     size_t offset_ = 0, byteLength_ = 0;
     uint32_t baseCount_ = 0;
-    std::vector<uint32_t> values_, removed_;
+    LazyPostingIds values_, removed_;
 };

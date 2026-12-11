@@ -1,4 +1,5 @@
 #include "ServiceEngine.h"
+#include "IndexBuildMemory.h"
 #include "DirectoryScanner.h"
 #include "RescanDebounce.h"
 #include "Logger.h"
@@ -848,6 +849,7 @@ void ServiceEngine::rescanSubtreeNow(const std::string& dir,
         return;
     }
     enqueueMutation(^{
+        ScopedIndexBuildReclaim reclaim(true);
         // A scan or rebuild can start after the caller checked lifecycleBusy().
         // Defer instead of mutating an engine that loadRecords() is about to
         // replace, or an engine that is no longer published.
@@ -924,18 +926,22 @@ void ServiceEngine::rescanSubtreeNow(const std::string& dir,
                     record.type = pathEndsWithApp(dirCopy) ? 5 : 2;
                     freshRecords.push_back(std::move(record));
                 }
-                std::vector<std::string> contentPaths;
-                contentPaths.reserve(freshRecords.size());
-                for (const auto& record : freshRecords) {
-                    if (record.type != 1) continue;
-                    auto fullPath = SearchEngine::makeFullPath(record.path, record.name);
-                    if (this->isPathAllowedByConfig(fullPath, true)) {
-                        contentPaths.push_back(std::move(fullPath));
-                    }
-                }
-
                 auto ci = this->safeContentIndex();
                 auto cp = this->safeContentPersistence();
+                StringPool contentPaths;
+                // No configured types means there are no content upserts. Old
+                // entries are still removed below. Enabled types use disk-backed
+                // path storage instead of retaining another full path vector.
+                if (ci && this->safeConfig().contentIndexingEnabled && !ci->getExtensions().empty()) {
+                    contentPaths.reserve(0, freshRecords.size());
+                    for (const auto& record : freshRecords) {
+                        if (record.type != 1) continue;
+                        auto fullPath = SearchEngine::makeFullPath(record.path, record.name);
+                        if (this->isPathAllowedByConfig(fullPath, true)) contentPaths.append(fullPath);
+                    }
+                    contentPaths.flush();
+                }
+
                 if (ci) {
                     auto mappingLease = ci->acquireFileIndexMappingLease();
                     auto oldEntries = ci->removeByPathPrefix(dirCopy);
@@ -947,6 +953,9 @@ void ServiceEngine::rescanSubtreeNow(const std::string& dir,
                 }
 
                 uint32_t removed = engine->batchRescanPrefix(dirCopy, std::move(freshRecords));
+                // The rvalue-reference API consumes fields, not the vector's
+                // allocation. Release scanner records before optional compaction.
+                std::vector<FileRecord>().swap(freshRecords);
 
                 uint32_t total = engine->recordCount();
                 uint32_t live  = engine->liveRecordCount();
@@ -959,8 +968,8 @@ void ServiceEngine::rescanSubtreeNow(const std::string& dir,
                     if (ci) ci->endFileIndexRemap();
                 }
 
-                for (const auto& path : contentPaths) {
-                    this->updateContentForPath(path, false, engine);
+                for (uint32_t i = 0; i < contentPaths.entryCount(); ++i) {
+                    this->updateContentForPath(contentPaths.str(i), false, engine);
                 }
                 this->noteIndexedIdentityForCompletedRescan(dirCopy);
                 applied = true;

@@ -89,6 +89,10 @@ static std::string AppBundleVersion() {
     return instance;
 }
 
++ (NSString *)cacheDirectoryPath {
+    return MEStringFromUTF8(PathUtils::getGUICachePath());
+}
+
 + (void)initializeLogger {
     std::string logDir = PathUtils::getDefaultLogPath();
 #ifdef DEBUG
@@ -122,7 +126,7 @@ static std::string AppBundleVersion() {
         ServiceConfig config;
         config.appVersion = AppBundleVersion();
         config.scanRoot = "/";
-        config.cachePath = PathUtils::getHomeDirectory() + "/Library/Caches/com.maceverything.local11115";
+        config.cachePath = PathUtils::getGUICachePath();
         config.logPath = PathUtils::getDefaultLogPath();
         config.httpPort = 19860;
         _serviceEngine = std::make_shared<ServiceEngine>(config);
@@ -157,7 +161,7 @@ static std::string AppBundleVersion() {
     config.excludedPatterns = NSStringArrayToVector(excludedPatterns);
     config.contentRoots = NSStringArrayToVector(contentRoots);
     config.contentExcludedPaths = NSStringArrayToVector(contentExcludedPaths);
-    config.cachePath = PathUtils::getHomeDirectory() + "/Library/Caches/com.maceverything.local11115";
+    config.cachePath = PathUtils::getGUICachePath();
     config.logPath = PathUtils::getDefaultLogPath();
     config.httpPort = httpPort;
     config.httpAuthenticationEnabled = httpAuthenticationEnabled;

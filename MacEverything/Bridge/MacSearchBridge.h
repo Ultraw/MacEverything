@@ -173,6 +173,7 @@ NS_ASSUME_NONNULL_BEGIN
 // --- Logging ---
 
 /// Initialize the logging system. Call once at app startup.
++ (NSString *)cacheDirectoryPath;
 + (void)initializeLogger;
 
 /// Write a log message (for Swift callers). Level: 0=DEBUG, 1=INFO, 2=WARN, 3=ERROR.

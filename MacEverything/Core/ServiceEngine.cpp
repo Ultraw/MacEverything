@@ -1,4 +1,5 @@
 #include "ServiceEngine.h"
+#include "IndexBuildMemory.h"
 #include "PathUtils.h"
 #include "Logger.h"
 #include "HttpToken.h"
@@ -597,6 +598,9 @@ void ServiceEngine::startIncremental(StartupCallback completion) {
     LOG_INFO("ServiceEngine", "startIncremental from " << effectiveScanRoots().size() << " root(s)");
 
     dispatch_group_async(backgroundGroup_, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        // Event replay can outlive Phase 2 and leave large freed allocations in
+        // malloc's compressed cache. Reclaim only after all startup locals die.
+        ScopedIndexBuildReclaim reclaim(true);
         if (!this->isGenerationCurrent(generation)) return;
         auto incrementalStart = std::chrono::steady_clock::now();
         auto engine = std::make_shared<SearchEngine>(searchOptionsFromConfig(config));
@@ -908,6 +912,7 @@ void ServiceEngine::backgroundSyncEngine(
 {
     const ServiceConfig config = safeConfig();
     dispatch_group_async(backgroundGroup_, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        ScopedIndexBuildReclaim reclaim(true);
         if (!this->isGenerationCurrent(generation)) return;
         auto roots = effectiveScanRoots();
         bool hasNetworkRoot = false;

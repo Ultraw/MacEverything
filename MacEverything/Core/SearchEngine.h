@@ -3,6 +3,8 @@
 #include "ContentIndex.h" // for Trigram type and extractTrigrams/makeTrigram
 #include "StringPool.h"
 #include "PostingList.h"
+#include "DiskHashMap.h"
+#include "DiskRecordGroups.h"
 #include <array>
 #include "SIMDSearch.h"
 #include <vector>
@@ -143,6 +145,8 @@ public:
     const SearchEngineOptions& options() const { return options_; }
 
     struct MemoryBreakdown {
+        size_t mappedMetadataBytes = 0;
+        size_t mappedPathLookupBytes = 0;
         size_t mappedPostingBytes = 0;
         size_t mappedStringBytes = 0; // file-backed bytes, excluded from heap estimate
         size_t origNamePoolBytes = 0;
@@ -189,7 +193,7 @@ public:
     /// Skips toLower of names and path dedup since they are pre-computed.
     void loadRecordsV5(std::vector<FileRecord>&& records,
                        std::vector<std::string>&& lowerNames,
-                       std::vector<uint32_t>&& pathIndices,
+                       DiskVector<uint32_t>&& pathIndices,
                        StringPool&& pathDict,
                        StringPool&& lowerPathDict);
 
@@ -197,13 +201,13 @@ public:
     /// Only builds pathIndex_ (required for mutations). Trigram indices deferred to Phase 2.
     void loadRecordsV6(StringPool&& origNamePool,
                        StringPool&& namePool,
-                       std::vector<uint32_t>&& pathIndices,
+                       DiskVector<uint32_t>&& pathIndices,
                        StringPool&& pathPool,
-                       std::vector<uint8_t>&& types,
-                       std::vector<uint64_t>&& sizes,
-                       std::vector<int64_t>&& modTimes,
-                       std::vector<uint64_t>&& inodes,
-                       std::vector<int32_t>&& devIds);
+                       DiskVector<uint8_t>&& types,
+                       DiskVector<uint64_t>&& sizes,
+                       DiskVector<int64_t>&& modTimes,
+                       DiskVector<uint64_t>&& inodes,
+                       DiskVector<int32_t>&& devIds);
 
     /// Complete Phase 2 of two-stage startup: build trigram indices in background,
     /// then swap under lock and replay mutations that occurred during build.
@@ -216,13 +220,13 @@ public:
     struct V6Snapshot {
         StringPool origNamePool;  // original-case names
         StringPool namePool;      // lowercase names
-        std::vector<uint32_t> pathIndices;
+        DiskVector<uint32_t> pathIndices;
         StringPool pathPool;
-        std::vector<uint8_t> types;
-        std::vector<uint64_t> sizes;
-        std::vector<int64_t> modTimes;
-        std::vector<uint64_t> inodes;
-        std::vector<int32_t> devIds;
+        DiskVector<uint8_t> types;
+        DiskVector<uint64_t> sizes;
+        DiskVector<int64_t> modTimes;
+        DiskVector<uint64_t> inodes;
+        DiskVector<int32_t> devIds;
         uint32_t liveCount;
         uint64_t mutationEpoch = 0;
     };
@@ -316,7 +320,7 @@ public:
     /// Rebuilds pathIndex_ and namePool_. Thread-safe.
     /// Returns a mapping from old index → new index for live records.
     /// Returns empty map if nothing was compacted.
-    std::unordered_map<uint32_t, uint32_t> compactRecords();
+    DiskHashMap<uint32_t, uint32_t> compactRecords();
 
     /// Save live records to a binary file (format v3). Thread-safe.
     /// metadata.extra can contain arbitrary key-value pairs for forward compatibility.
@@ -500,20 +504,23 @@ private:
     StringPool origNamePool_;              // contiguous original-case filenames (for v6 persistence)
     StringPool namePool_;                  // contiguous lowercase filenames
     StringPool pinyinInitialsPool_;        // per-record Chinese pinyin initials search keys
-    std::vector<uint32_t> pathIndices_;    // per-record index into pathPool_
+    DiskVector<uint32_t> pathIndices_;    // per-record index into pathPool_
     StringPool pathPool_;                  // contiguous directory paths (deduplicated)
 
     // SoA columnar arrays — the canonical per-record storage
-    std::vector<uint8_t>  types_;          // 1=file, 2=directory, 0=tombstone
-    std::vector<uint64_t> sizes_;          // file size in bytes
-    std::vector<int64_t>  modTimes_;       // modification time (Unix epoch)
-    std::vector<uint64_t> inodes_;         // inode number
-    std::vector<int32_t>  devIds_;         // device ID
-    std::unordered_map<std::string, uint32_t> pathLookup_; // path string -> pathPool_ index
-    std::unordered_map<std::string, uint32_t> lowerPathLookup_; // lowered path -> pathPool_ index
-    std::unordered_map<uint64_t, uint32_t> pathIndex_; // hash(lower fullPath) -> record index
+    DiskVector<uint8_t>  types_;          // 1=file, 2=directory, 0=tombstone
+    DiskVector<uint64_t> sizes_;          // file size in bytes
+    DiskVector<int64_t>  modTimes_;       // modification time (Unix epoch)
+    DiskVector<uint64_t> inodes_;         // inode number
+    DiskVector<int32_t>  devIds_;         // device ID
+    DiskStringMap pathLookup_; // path string -> pathPool_ index
+    DiskStringMap lowerPathLookup_; // lowered path -> pathPool_ index
+    DiskHashMap<uint64_t, uint32_t> pathIndex_; // hash(lower fullPath) -> record index
     std::unordered_map<uint64_t, std::vector<uint32_t>> pathIndexCollisions_; // rare hash collision overflow
     std::atomic<uint32_t> liveCount_{0};
+    void flushMappedStorageUnlocked() const;
+    void maybeRepackPostingsUnlocked(bool forceCheck = false);
+    uint32_t postingMutationsSinceCheck_ = 0;
     mutable std::shared_mutex mutex_;
 
     // Trigram inverted index for fast filename search
@@ -522,10 +529,10 @@ private:
 
     // Path trigram index: two-level lookup for fast path-only matching
     std::unordered_map<Trigram, PostingList> pathTrigramIndex_; // trigram -> sorted pathIdx
-    std::vector<std::vector<uint32_t>> pathIdxToRecords_; // pathIdx -> sorted record indices
+    DiskRecordGroups pathIdxToRecords_; // pathIdx -> sorted record indices
 
     // Extension index: extension string -> sorted record indices (files only)
-    std::unordered_map<std::string, std::vector<uint32_t>> extensionIndex_;
+    std::unordered_map<std::string, PostingList> extensionIndex_;
 
     // CJK character-level bigram index: packed codepoint pair -> sorted record indices
     std::unordered_map<uint64_t, PostingList> cjkBigramIndex_;
@@ -745,15 +752,15 @@ private:
 
     /// Build trigram index from standalone data (no member access, used by COW compaction)
     static std::unordered_map<Trigram, PostingList>
-        buildTrigramIndexFromData(const std::vector<uint8_t>& types,
+        buildTrigramIndexFromData(const DiskVector<uint8_t>& types,
                                   const StringPool& namePool, bool diskBacked = true);
 
     static StringPool buildPinyinInitialsPoolFromData(const StringPool& origNamePool);
 
     /// Build extension index from standalone data (no member access, used by COW compaction)
-    static std::unordered_map<std::string, std::vector<uint32_t>>
-        buildExtensionIndexFromData(const std::vector<uint8_t>& types,
-                                    const StringPool& namePool);
+    static std::unordered_map<std::string, PostingList>
+        buildExtensionIndexFromData(const DiskVector<uint8_t>& types,
+                                    const StringPool& namePool, bool diskBacked = true);
 
     /// CJK character-level bigram index helpers
     static bool isCJKCodepoint(uint32_t cp);
@@ -761,21 +768,21 @@ private:
     void addCJKBigramsForRecord(uint32_t idx, const char* data, uint16_t len);
     void removeCJKBigramsForRecord(uint32_t idx, const char* data, uint16_t len);
     static std::unordered_map<uint64_t, PostingList> buildCJKBigramIndexFromData(
-        const std::vector<uint8_t>& types, const StringPool& namePool, bool diskBacked = true);
+        const DiskVector<uint8_t>& types, const StringPool& namePool, bool diskBacked = true);
 
     /// Build path trigram index from pathPool (lowercases on-the-fly)
     static std::unordered_map<Trigram, PostingList>
         buildPathTrigramIndexFromData(const StringPool& pathPool, bool diskBacked = true);
 
     /// Build pathIdx -> record indices mapping from standalone data (used by COW compaction)
-    static std::vector<std::vector<uint32_t>>
-        buildPathIdxToRecordsFromData(const std::vector<uint8_t>& types,
-                                      const std::vector<uint32_t>& pathIndices,
+    static DiskRecordGroups
+        buildPathIdxToRecordsFromData(const DiskVector<uint8_t>& types,
+                                      const DiskVector<uint32_t>& pathIndices,
                                       uint32_t pathPoolSize);
 
     /// Build recent cache from standalone data (no member access, used by COW compaction)
     static std::set<RecentEntry>
-        buildRecentCacheFromData(const std::vector<uint8_t>& types,
-                                 const std::vector<int64_t>& modTimes,
+        buildRecentCacheFromData(const DiskVector<uint8_t>& types,
+                                 const DiskVector<int64_t>& modTimes,
                                  uint32_t cacheSize);
 };

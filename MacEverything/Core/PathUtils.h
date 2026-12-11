@@ -533,20 +533,41 @@ inline std::string getHomeDirectory() {
     return {};
 }
 
+// Optional isolated profile for local validation. Preferences remain governed
+// by the app bundle ID; cache, logs and tokens never touch the installed profile.
+inline std::string isolatedProfilePath(const char* child) {
+    const char* root = std::getenv("MACEVERYTHING_PROFILE_DIR");
+    if (!root || root[0] != '/') return {};
+    return std::string(root) + "/" + child;
+}
+
+inline std::string getGUICachePath() {
+    auto isolated = isolatedProfilePath("cache");
+    if (!isolated.empty()) return isolated;
+    const auto home = getHomeDirectory();
+    return home.empty() ? std::string{} : home + "/Library/Caches/com.maceverything.local11115";
+}
+
 /// Get "~/Library/Caches/com.maceverything.app" expanded.
 inline std::string getDefaultCachePath() {
+    auto isolated = isolatedProfilePath("cache");
+    if (!isolated.empty()) return isolated;
     const std::string home = getHomeDirectory();
     return home.empty() ? std::string{} : home + "/Library/Caches/com.maceverything.app";
 }
 
 /// Get "~/Library/Logs/MacEverything" expanded.
 inline std::string getDefaultLogPath() {
+    auto isolated = isolatedProfilePath("logs");
+    if (!isolated.empty()) return isolated;
     const std::string home = getHomeDirectory();
     return home.empty() ? std::string{} : home + "/Library/Logs/MacEverything";
 }
 
 /// Get "~/Library/Application Support/com.maceverything.app" expanded.
 inline std::string getDefaultAppSupportPath() {
+    auto isolated = isolatedProfilePath("support");
+    if (!isolated.empty()) return isolated;
     const std::string home = getHomeDirectory();
     return home.empty() ? std::string{} : home + "/Library/Application Support/com.maceverything.app";
 }

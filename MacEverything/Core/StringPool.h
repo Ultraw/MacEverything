@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include "MappedFile.h"
+#include "DiskVector.h"
 
 /// Contiguous memory pool for strings.
 /// Immutable mapped bytes plus a small owned append buffer. Entry offsets address
@@ -121,13 +122,15 @@ public:
     }
 
     /// File-backed bytes, reported separately from heap capacity.
-    size_t mappedBytes() const { return mappedSize_; }
+    size_t mappedBytes() const { return mappedSize_ + buffer_.mappedBytes() + entries_.mappedBytes(); }
+
+    bool flush() const { return buffer_.flush() && entries_.flush(); }
 
     /// Total size of the raw buffer in bytes.
     size_t rawSize() const { return mappedSize_ + buffer_.size(); }
 
     /// Allocated capacity of the raw buffer in bytes.
-    size_t rawCapacity() const { return buffer_.capacity(); }
+    size_t rawCapacity() const { return buffer_.heapBytes(); }
 
     /// Pointer to entries array.
     const Entry* entries() const { return entries_.data(); }
@@ -136,7 +139,7 @@ public:
     uint32_t entryCount() const { return static_cast<uint32_t>(entries_.size()); }
 
     /// Allocated capacity of the entry table.
-    size_t entryCapacity() const { return entries_.capacity(); }
+    size_t entryCapacity() const { return entries_.heapBytes() / sizeof(Entry); }
 
     /// Pre-allocate buffer and entry storage.
     void reserve(size_t totalBytes, size_t entryCount) {
@@ -180,7 +183,7 @@ public:
         if (!mapping || offset > mapping->size() || bytes > mapping->size() - offset ||
             bytes > UINT32_MAX || entries.size() > UINT32_MAX) return false;
         for (const auto& entry : entries) if (!entryInBounds(entry, bytes)) return false;
-        std::vector<char>().swap(buffer_);
+        DiskVector<char>().swap(buffer_);
         entries_ = std::move(entries);
         mapping_ = std::move(mapping);
         mappedOffset_ = offset;
@@ -196,7 +199,7 @@ public:
         mapping_ = std::move(mapping);
         mappedOffset_ = offset;
         mappedSize_ = bytes;
-        std::vector<char>().swap(buffer_);
+        DiskVector<char>().swap(buffer_);
         return true;
     }
 
@@ -234,8 +237,8 @@ private:
     std::shared_ptr<const MappedFile> mapping_;
     size_t mappedOffset_ = 0;
     size_t mappedSize_ = 0;
-    std::vector<char> buffer_;
-    std::vector<Entry> entries_;
+    DiskVector<char> buffer_;
+    DiskVector<Entry> entries_;
 };
 
 /// Result of compaction — defined outside class so StringPool is complete.

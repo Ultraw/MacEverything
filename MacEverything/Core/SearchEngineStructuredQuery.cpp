@@ -122,18 +122,17 @@ void SearchEngine::treeWalkDown(uint32_t dirIdx, const ParsedQuery& pq,
 
     uint32_t childPathIdx = it->second;
     std::vector<uint32_t> fallbackChildRecords;
-    const std::vector<uint32_t>* childRecordsPtr = nullptr;
+    std::span<const uint32_t> childRecords;
     if (childPathIdx < pathIdxToRecords_.size()) {
-        childRecordsPtr = &pathIdxToRecords_[childPathIdx];
+        childRecords = pathIdxToRecords_[childPathIdx];
     } else {
         for (uint32_t idx = 0; idx < pathIndices_.size(); idx++) {
             if (types_[idx] != 0 && pathIndices_[idx] == childPathIdx) {
                 fallbackChildRecords.push_back(idx);
             }
         }
-        childRecordsPtr = &fallbackChildRecords;
+        childRecords = fallbackChildRecords;
     }
-    const auto& childRecords = *childRecordsPtr;
 
     if (fromSegIdx > toSegIdx) {
         // We've walked through all intermediate segments.

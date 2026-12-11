@@ -573,10 +573,7 @@ class SearchViewModel: ObservableObject {
     private static let contentPageSize: Int = 200
 
     static var cacheDir: String {
-        let base = NSSearchPathForDirectoriesInDomains(
-            .cachesDirectory, .userDomainMask, true
-        ).first ?? NSTemporaryDirectory()
-        let appCache = (base as NSString).appendingPathComponent("com.maceverything.local11115")
+        let appCache = MacSearchBridge.cacheDirectoryPath()
         try? FileManager.default.createDirectory(
             atPath: appCache, withIntermediateDirectories: true
         )

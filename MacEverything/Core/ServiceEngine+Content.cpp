@@ -1,4 +1,5 @@
 #include "ServiceEngine.h"
+#include "IndexBuildMemory.h"
 #include "Logger.h"
 #include <filesystem>
 #include <algorithm>
@@ -36,10 +37,10 @@ void ServiceEngine::setupContentPersistence() {
     // in the search engine.  This handles accumulated drift from search engine
     // compactions that remapped indices after the content base file was saved.
     {
-        uint32_t total = engine->recordCount();
+        const auto indexedIds = contentIndex->getIndexedFileIndices();
         std::unordered_set<uint32_t> validFileIndices;
-        validFileIndices.reserve(total);
-        for (uint32_t i = 0; i < total; i++) {
+        validFileIndices.reserve(indexedIds.size());
+        for (uint32_t i : indexedIds) {
             FileRecord rec = engine->getRecord(i);
             if (rec.type == 1) {
                 validFileIndices.insert(i);
@@ -78,6 +79,12 @@ void ServiceEngine::startContentIndexing() {
     auto engine = safeEngine();
     auto contentIndex = safeContentIndex();
     if (!engine || !contentIndex) return;
+    // An empty opt-in configuration and empty content index have no work.
+    // Existing entries still pass through reconciliation when types are cleared.
+    if (contentIndex->getExtensions().empty() && contentIndex->indexedFileCount() == 0) {
+        if (onContentIndexComplete) onContentIndexComplete(0);
+        return;
+    }
 
     isContentIndexing_.store(true, std::memory_order_relaxed);
     cancelContentIndexing_.store(false, std::memory_order_relaxed);
@@ -100,40 +107,17 @@ void ServiceEngine::startContentIndexing() {
         }
         auto contentStart = std::chrono::steady_clock::now();
 
-        // Build a lightweight list of all eligible files. indexFile() uses modTime
-        // to skip unchanged content, while visiting every record discovers files
-        // created while the app was offline or after a journal truncation.
+        // Keep an immutable disk-backed snapshot so compaction cannot skip or
+        // reuse record IDs during enumeration. Only one bounded batch of full
+        // paths is materialized; resolve its live record ID immediately before I/O.
+        ScopedIndexBuildReclaim reclaim(engine->recordCount() >= 100000);
+        auto indexSnapshot = engine->snapshotForV6();
+        const uint32_t total = static_cast<uint32_t>(indexSnapshot.types.size());
+        constexpr uint32_t kContentBatchSize = 512;
         struct FileEntry { uint32_t idx; std::string fullPath; time_t modTime; };
         auto fileEntries = std::make_shared<std::vector<FileEntry>>();
-        {
-            uint32_t total = engine->recordCount();
-            std::vector<uint32_t> allIndices;
-            allIndices.reserve(total);
-            for (uint32_t i = 0; i < total; i++) allIndices.push_back(i);
-
-            fileEntries->reserve(total);
-            engine->forEachRecordWithPath(allIndices, [&](uint32_t idx, const FileRecord& r, const std::string& path) {
-                if (r.type != 1) return;
-                auto fullPath = SearchEngine::makeFullPath(path, r.name);
-                fileEntries->push_back({idx, std::move(fullPath), r.modTime});
-            });
-            // Path policy resolves symlinks and can perform slow filesystem I/O.
-            // Do that after releasing the record snapshot's shared index lock,
-            // so phase-2 swapping and foreground searches can proceed.
-            fileEntries->erase(std::remove_if(fileEntries->begin(), fileEntries->end(),
-                [&](const FileEntry& entry) {
-                    return this->cancelContentIndexing_.load(std::memory_order_relaxed)
-                        || !this->isGenerationCurrent(lifecycleGeneration)
-                        || !this->isPathAllowedByConfig(entry.fullPath, true);
-                }), fileEntries->end());
-            LOG_INFO("ServiceEngine", "Content indexing: reconciling "
-                     << fileEntries->size() << " regular files");
-        }
-
-        uint32_t total = static_cast<uint32_t>(fileEntries->size());
-        auto indexed = std::make_shared<std::atomic<uint32_t>>(0);
+        fileEntries->reserve(kContentBatchSize);
         auto skipped = std::make_shared<std::atomic<uint32_t>>(0);
-        auto lastReported = std::make_shared<std::atomic<uint32_t>>(0);
 
         dispatch_queue_t concurrentQ = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
         bool hasNetworkRoot = false;
@@ -156,62 +140,70 @@ void ServiceEngine::startContentIndexing() {
             networkSlots = dispatch_semaphore_create(4);
             LOG_INFO("ServiceEngine", "Content indexing on network volume: max 4 concurrent readers");
         }
-        const auto& entries = *fileEntries;
+        for (uint64_t begin = 0; begin < total; begin += kContentBatchSize) {
+            if (this->shuttingDown_.load(std::memory_order_relaxed) ||
+                this->cancelContentIndexing_.load(std::memory_order_relaxed) ||
+                !this->isGenerationCurrent(lifecycleGeneration) ||
+                this->contentIndexGeneration_.load(std::memory_order_acquire) != myGeneration) break;
+            fileEntries->clear();
+            const uint32_t end = static_cast<uint32_t>(std::min<uint64_t>(total, begin + kContentBatchSize));
+            for (uint32_t i = static_cast<uint32_t>(begin); i < end; ++i) {
+                if (indexSnapshot.types[i] != 1) continue;
+                auto fullPath = SearchEngine::makeFullPath(
+                    indexSnapshot.pathPool.view(indexSnapshot.pathIndices[i]), indexSnapshot.origNamePool.view(i));
+                if (!this->isPathAllowedByConfig(fullPath, true)) continue;
+                fileEntries->push_back({i, std::move(fullPath), static_cast<time_t>(indexSnapshot.modTimes[i])});
+            }
+            const auto& entries = *fileEntries;
 
-        dispatch_apply(total, concurrentQ, ^(size_t i) {
-            if (networkSlots) dispatch_semaphore_wait(networkSlots, DISPATCH_TIME_FOREVER);
-            auto releaseNetworkSlot = [&] {
-                if (networkSlots) dispatch_semaphore_signal(networkSlots);
-            };
-            if (this->shuttingDown_.load(std::memory_order_relaxed)) {
-                releaseNetworkSlot();
-                return;
-            }
-            if (this->cancelContentIndexing_.load(std::memory_order_relaxed)) {
-                releaseNetworkSlot();
-                return;
-            }
-            if (this->contentIndexGeneration_.load(std::memory_order_acquire) != myGeneration) {
-                releaseNetworkSlot();
-                return;
-            }
-
-            const auto& entry = entries[i];
-            if (this->isVolumeUnmounting(entry.fullPath)) {
-                releaseNetworkSlot();
-                return;
-            }
-            auto mappingLease = contentIndex->acquireFileIndexMappingLease();
-            uint32_t fileIndex = engine->indexForPath(entry.fullPath);
-            if (fileIndex == UINT32_MAX) {
-                releaseNetworkSlot();
-                return;
-            }
-            auto update = contentIndex->indexFile(fileIndex, entry.fullPath, entry.modTime);
-
-            if (update == ContentIndexUpdate::Upserted && contentPersistence) {
-                ContentFileInfo info;
-                if (contentIndex->getFileInfo(fileIndex, info)) {
-                    contentPersistence->walAppendAdd(fileIndex, entry.fullPath, info.contentHash,
-                                                     info.trigrams, info.lastModTime);
+            dispatch_apply(entries.size(), concurrentQ, ^(size_t i) {
+                if (networkSlots) dispatch_semaphore_wait(networkSlots, DISPATCH_TIME_FOREVER);
+                auto releaseNetworkSlot = [&] {
+                    if (networkSlots) dispatch_semaphore_signal(networkSlots);
+                };
+                if (this->shuttingDown_.load(std::memory_order_relaxed)) {
+                    releaseNetworkSlot();
+                    return;
                 }
-            } else if (update == ContentIndexUpdate::Removed && contentPersistence) {
-                contentPersistence->walAppendRemove(fileIndex, entry.fullPath);
-            } else if (update == ContentIndexUpdate::Unchanged && contentIndex->isFileIndexed(fileIndex)) {
-                skipped->fetch_add(1, std::memory_order_relaxed);
-            }
-
-            uint32_t current = indexed->fetch_add(1, std::memory_order_relaxed) + 1;
-
-            // Report progress every 500 files
-            if (current - lastReported->load(std::memory_order_relaxed) >= 500) {
-                lastReported->store(current, std::memory_order_relaxed);
-                if (this->onContentIndexProgress) {
-                    this->onContentIndexProgress(current, total);
+                if (this->cancelContentIndexing_.load(std::memory_order_relaxed)) {
+                    releaseNetworkSlot();
+                    return;
                 }
-            }
-            releaseNetworkSlot();
-        });
+                if (this->contentIndexGeneration_.load(std::memory_order_acquire) != myGeneration) {
+                    releaseNetworkSlot();
+                    return;
+                }
+
+                const auto& entry = entries[i];
+                if (this->isVolumeUnmounting(entry.fullPath)) {
+                    releaseNetworkSlot();
+                    return;
+                }
+                auto mappingLease = contentIndex->acquireFileIndexMappingLease();
+                uint32_t fileIndex = engine->indexForPath(entry.fullPath);
+                if (fileIndex == UINT32_MAX) {
+                    releaseNetworkSlot();
+                    return;
+                }
+                auto update = contentIndex->indexFile(fileIndex, entry.fullPath, entry.modTime);
+
+                if (update == ContentIndexUpdate::Upserted && contentPersistence) {
+                    ContentFileInfo info;
+                    if (contentIndex->getFileInfo(fileIndex, info)) {
+                        contentPersistence->walAppendAdd(fileIndex, entry.fullPath, info.contentHash,
+                                                         info.trigrams, info.lastModTime);
+                    }
+                } else if (update == ContentIndexUpdate::Removed && contentPersistence) {
+                    contentPersistence->walAppendRemove(fileIndex, entry.fullPath);
+                } else if (update == ContentIndexUpdate::Unchanged && contentIndex->isFileIndexed(fileIndex)) {
+                    skipped->fetch_add(1, std::memory_order_relaxed);
+                }
+
+                releaseNetworkSlot();
+            });
+            // Progress counts visited metadata records, including filtered files.
+            if (this->onContentIndexProgress) this->onContentIndexProgress(end, total);
+        }
         if (networkSlots) dispatch_release(networkSlots);
 
         auto contentElapsed = std::chrono::duration<double>(

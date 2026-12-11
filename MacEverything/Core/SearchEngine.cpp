@@ -1,4 +1,5 @@
 #include "SearchEngine.h"
+#include "IndexBuildMemory.h"
 #include "StringUtils.h"
 #include "IndexWAL.h"
 #include "Logger.h"
@@ -35,6 +36,7 @@ uint32_t SearchEngine::internPath(const std::string& path) {
 
 void SearchEngine::noteIndexMutationUnlocked() {
     mutationEpoch_.fetch_add(1, std::memory_order_release);
+    maybeRepackPostingsUnlocked();
 }
 
 void SearchEngine::tombstoneAt(uint32_t idx) {
@@ -64,14 +66,11 @@ SearchEngine::MemoryBreakdown SearchEngine::memoryBreakdown() const {
     };
     auto stringMapBytes = [](const auto& map) {
         size_t bytes = map.bucket_count() * sizeof(void*);
-        for (const auto& [key, _] : map) {
-            bytes += sizeof(key) + key.capacity() + sizeof(uint32_t) + sizeof(void*);
-        }
+        for (const auto& [key, list] : map) bytes += sizeof(key) + key.capacity() + sizeof(list) + sizeof(void*);
         return bytes;
     };
     auto pathHashMapBytes = [](const auto& map, const auto& collisions) {
-        size_t bytes = map.bucket_count() * sizeof(void*);
-        bytes += map.size() * (sizeof(uint64_t) + sizeof(uint32_t) + sizeof(void*));
+        size_t bytes = map.heapBytes();
         bytes += collisions.bucket_count() * sizeof(void*);
         for (const auto& [_, list] : collisions) {
             bytes += sizeof(uint64_t) + sizeof(list) + list.capacity() * sizeof(uint32_t) + sizeof(void*);
@@ -92,21 +91,24 @@ SearchEngine::MemoryBreakdown SearchEngine::memoryBreakdown() const {
     m.namePoolBytes = poolBytes(namePool_);
     m.pinyinInitialsPoolBytes = poolBytes(pinyinInitialsPool_);
     m.pathPoolBytes = poolBytes(pathPool_);
-    m.pathIndicesBytes = pathIndices_.capacity() * sizeof(uint32_t);
-    m.typesBytes = types_.capacity() * sizeof(uint8_t);
-    m.sizesBytes = sizes_.capacity() * sizeof(uint64_t);
-    m.modTimesBytes = modTimes_.capacity() * sizeof(int64_t);
-    m.inodesBytes = inodes_.capacity() * sizeof(uint64_t);
-    m.devIdsBytes = devIds_.capacity() * sizeof(int32_t);
+    m.pathIndicesBytes = pathIndices_.heapBytes();
+    m.typesBytes = types_.heapBytes();
+    m.sizesBytes = sizes_.heapBytes();
+    m.modTimesBytes = modTimes_.heapBytes();
+    m.inodesBytes = inodes_.heapBytes();
+    m.devIdsBytes = devIds_.heapBytes();
+    m.mappedMetadataBytes = pathIndices_.mappedBytes() + types_.mappedBytes() + sizes_.mappedBytes() +
+        modTimes_.mappedBytes() + inodes_.mappedBytes() + devIds_.mappedBytes();
+    m.mappedPathLookupBytes = pathIndex_.mappedBytes() + pathLookup_.mappedBytes() + lowerPathLookup_.mappedBytes();
     m.pathIndexEntries = pathIndex_.size();
     for (const auto& [_, list] : pathIndexCollisions_) {
         m.pathIndexEntries += list.size();
     }
     m.pathIndexApproxBytes = pathHashMapBytes(pathIndex_, pathIndexCollisions_);
     m.pathLookupEntries = pathLookup_.size();
-    m.pathLookupApproxBytes = stringMapBytes(pathLookup_);
+    m.pathLookupApproxBytes = pathLookup_.heapBytes();
     m.lowerPathLookupEntries = lowerPathLookup_.size();
-    m.lowerPathLookupApproxBytes = stringMapBytes(lowerPathLookup_);
+    m.lowerPathLookupApproxBytes = lowerPathLookup_.heapBytes();
     for (const auto* index : {&nameTrigramIndex_, &pinyinInitialsTrigramIndex_, &pathTrigramIndex_}) {
         for (const auto& [_, list] : *index) m.mappedPostingBytes += list.mappedBytes();
     }
@@ -120,10 +122,9 @@ SearchEngine::MemoryBreakdown SearchEngine::memoryBreakdown() const {
     m.pathTrigramEntries = pathTrigramIndex_.size();
     m.pathTrigramApproxBytes = trigramMapBytes(pathTrigramIndex_);
     m.pathTrigramPostingBytes = postingBytes(pathTrigramIndex_);
-    m.pathIdxToRecordsBytes = pathIdxToRecords_.capacity() * sizeof(std::vector<uint32_t>);
-    for (const auto& list : pathIdxToRecords_) {
-        m.pathIdxToRecordsBytes += list.capacity() * sizeof(uint32_t);
-    }
+    m.pathIdxToRecordsBytes = pathIdxToRecords_.heapBytes();
+    m.mappedPathLookupBytes += pathIdxToRecords_.mappedBytes();
+    for (const auto& [_, list] : extensionIndex_) m.mappedPostingBytes += list.mappedBytes();
     m.extensionIndexEntries = extensionIndex_.size();
     m.extensionIndexApproxBytes = stringMapBytes(extensionIndex_);
     m.extensionIndexPostingBytes = postingBytes(extensionIndex_);
@@ -260,6 +261,7 @@ void SearchEngine::erasePathIndexUnlocked(const std::string& lowerFullPath) {
 }
 
 void SearchEngine::loadRecords(std::vector<FileRecord>&& records) {
+    ScopedIndexBuildReclaim reclaim(records.size() >= 100000);
     std::unique_lock lock(mutex_);
 
     const size_t n = records.size();
@@ -391,6 +393,7 @@ void SearchEngine::loadRecords(std::vector<FileRecord>&& records) {
         pathIdxToRecords_.clear();
     }
     // Build extension index for fast ext: filter queries
+    flushMappedStorageUnlocked();
     buildExtensionIndex();
     cjkBigramIndex_ = buildCJKBigramIndexFromData(types_, namePool_, options_.enableDiskBackedPostings);
     rebuildRecentCache();
@@ -407,7 +410,7 @@ void SearchEngine::loadRecords(std::vector<FileRecord>&& records) {
 
 void SearchEngine::loadRecordsV5(std::vector<FileRecord>&& records,
                                   std::vector<std::string>&& lowerNames,
-                                  std::vector<uint32_t>&& pathIndices,
+                                  DiskVector<uint32_t>&& pathIndices,
                                   StringPool&& pathDict,
                                   StringPool&& lowerPathDict) {
     std::unique_lock lock(mutex_);
@@ -528,6 +531,7 @@ void SearchEngine::loadRecordsV5(std::vector<FileRecord>&& records,
         pathTrigramIndex_.clear();
         pathIdxToRecords_.clear();
     }
+    flushMappedStorageUnlocked();
     buildExtensionIndex();
     cjkBigramIndex_ = buildCJKBigramIndexFromData(types_, namePool_, options_.enableDiskBackedPostings);
     rebuildRecentCache();
@@ -744,7 +748,7 @@ uint32_t SearchEngine::removeByPathPrefixCollectingIndices(const std::string& pa
         removeIdx(idx, path);
     }
 
-    if (removed > 0) noteIndexMutationUnlocked();
+    if (removed > 0) { noteIndexMutationUnlocked(); maybeRepackPostingsUnlocked(true); }
     return removed;
 }
 
@@ -827,6 +831,7 @@ uint32_t SearchEngine::batchRescanPrefix(const std::string& pathPrefix,
     // ── Phase 3: Rebuild recent cache ──
     rebuildRecentCache();
     noteIndexMutationUnlocked();
+    maybeRepackPostingsUnlocked(true);
 
     return removed;
 }
@@ -917,17 +922,18 @@ void SearchEngine::batchMutate(std::vector<MutationOp>&& ops) {
     }
 }
 
-std::unordered_map<uint32_t, uint32_t> SearchEngine::compactRecords() {
+DiskHashMap<uint32_t, uint32_t> SearchEngine::compactRecords() {
+    ScopedIndexBuildReclaim reclaim(liveCount_.load(std::memory_order_relaxed) >= 100000);
     // ── Phase 1: Snapshot under shared_lock ──
     // Queries continue unblocked during snapshot copy.
-    std::vector<uint8_t> snapTypes;
-    std::vector<uint64_t> snapSizes;
-    std::vector<int64_t> snapModTimes;
-    std::vector<uint64_t> snapInodes;
-    std::vector<int32_t> snapDevIds;
+    DiskVector<uint8_t> snapTypes;
+    DiskVector<uint64_t> snapSizes;
+    DiskVector<int64_t> snapModTimes;
+    DiskVector<uint64_t> snapInodes;
+    DiskVector<int32_t> snapDevIds;
     StringPool snapNamePool;
     StringPool snapOrigNamePool;
-    std::vector<uint32_t> snapPathIndices;
+    DiskVector<uint32_t> snapPathIndices;
     StringPool snapPathPool;
     uint32_t snapSize;
     {
@@ -952,9 +958,9 @@ std::unordered_map<uint32_t, uint32_t> SearchEngine::compactRecords() {
     // ── Phase 2: Build compacted data (no lock held) ──
     // Mutations (addRecord/removeByPath/updateByPath/batchRescanPrefix) continue
     // on the live data; they will be replayed in Phase 3.
-    std::unordered_map<uint32_t, uint32_t> remap;
+    DiskHashMap<uint32_t, uint32_t> remap;
     remap.reserve(snapSize);
-    std::unordered_map<std::string, uint32_t> snapshotWinners;
+    DiskStringMap snapshotWinners;
     if (options_.enablePathIndex) {
         snapshotWinners.reserve(snapSize);
         for (size_t i = 0; i < snapSize; i++) {
@@ -965,11 +971,11 @@ std::unordered_map<uint32_t, uint32_t> SearchEngine::compactRecords() {
         }
     }
 
-    std::vector<uint8_t> cdTypes;
-    std::vector<uint64_t> cdSizes;
-    std::vector<int64_t> cdModTimes;
-    std::vector<uint64_t> cdInodes;
-    std::vector<int32_t> cdDevIds;
+    DiskVector<uint8_t> cdTypes;
+    DiskVector<uint64_t> cdSizes;
+    DiskVector<int64_t> cdModTimes;
+    DiskVector<uint64_t> cdInodes;
+    DiskVector<int32_t> cdDevIds;
     cdTypes.reserve(snapSize);
     cdSizes.reserve(snapSize);
     cdModTimes.reserve(snapSize);
@@ -978,12 +984,12 @@ std::unordered_map<uint32_t, uint32_t> SearchEngine::compactRecords() {
     StringPool cdNamePool;
     StringPool cdOrigNamePool;
     StringPool cdPinyinInitialsPool;
-    std::vector<uint32_t> cdPathIndices;
+    DiskVector<uint32_t> cdPathIndices;
     cdPathIndices.reserve(snapSize);
     StringPool cdPathPool;
-    std::unordered_map<std::string, uint32_t> cdPathLookup;
-    std::unordered_map<std::string, uint32_t> cdLowerPathLookup;
-    std::unordered_map<uint64_t, uint32_t> cdPathIndex;
+    DiskStringMap cdPathLookup;
+    DiskStringMap cdLowerPathLookup;
+    DiskHashMap<uint64_t, uint32_t> cdPathIndex;
     std::unordered_map<uint64_t, std::vector<uint32_t>> cdPathIndexCollisions;
     if (options_.enablePathIndex) cdPathIndex.reserve(snapSize);
 
@@ -1060,12 +1066,12 @@ std::unordered_map<uint32_t, uint32_t> SearchEngine::compactRecords() {
         cdPinyinInitialsTrigramIndex = buildTrigramIndexFromData(cdTypes, cdPinyinInitialsPool, options_.enableDiskBackedPostings);
     }
     std::unordered_map<Trigram, PostingList> cdPathTrigramIndex;
-    std::vector<std::vector<uint32_t>> cdPathIdxToRecords;
+    DiskRecordGroups cdPathIdxToRecords;
     if (options_.enablePathTrigramIndex) {
         cdPathTrigramIndex = buildPathTrigramIndexFromData(cdPathPool, options_.enableDiskBackedPostings);
         cdPathIdxToRecords = buildPathIdxToRecordsFromData(cdTypes, cdPathIndices, cdPathPool.entryCount());
     }
-    auto cdExtensionIndex = buildExtensionIndexFromData(cdTypes, cdNamePool);
+    auto cdExtensionIndex = buildExtensionIndexFromData(cdTypes, cdNamePool, options_.enableDiskBackedPostings);
     auto cdCJKBigramIndex = buildCJKBigramIndexFromData(cdTypes, cdNamePool, options_.enableDiskBackedPostings);
     auto cdRecentCache = buildRecentCacheFromData(cdTypes, cdModTimes, kRecentCacheSize);
 
@@ -1188,6 +1194,8 @@ std::unordered_map<uint32_t, uint32_t> SearchEngine::compactRecords() {
     markFullRewriteNeeded();
     phase2Pending_.store(false, std::memory_order_release);
 
+    { std::shared_lock lock(mutex_); flushMappedStorageUnlocked(); }
+    remap.flush();
     return remap;
 }
 
@@ -1233,8 +1241,8 @@ std::vector<uint32_t> SearchEngine::recentIndices(uint32_t count) const {
 }
 
 std::set<SearchEngine::RecentEntry>
-SearchEngine::buildRecentCacheFromData(const std::vector<uint8_t>& types,
-                                       const std::vector<int64_t>& modTimes,
+SearchEngine::buildRecentCacheFromData(const DiskVector<uint8_t>& types,
+                                       const DiskVector<int64_t>& modTimes,
                                        uint32_t cacheSize) {
     struct TimePair { time_t modTime; uint32_t index; };
     std::vector<TimePair> pairs;
@@ -1415,4 +1423,12 @@ void SearchEngine::replayWALEntries(std::vector<WALEntry>&& entries) {
 
     rebuildRecentCache();
     noteIndexMutationUnlocked();
+}
+
+void SearchEngine::flushMappedStorageUnlocked() const {
+    bool ok = pathIndices_.flush() && types_.flush() && sizes_.flush() && modTimes_.flush() &&
+        inodes_.flush() && devIds_.flush() && origNamePool_.flush() && namePool_.flush() &&
+        pathPool_.flush() && pinyinInitialsPool_.flush() && pathLookup_.flush() &&
+        lowerPathLookup_.flush() && pathIndex_.flush() && pathIdxToRecords_.flush();
+    if (!ok) LOG_WARN("SearchEngine", "Derived mapped storage flush failed; keeping live pages and WAL intact");
 }

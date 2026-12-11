@@ -72,7 +72,7 @@ bool FlatIndexWriter::readStringPoolSection(const uint8_t* data, size_t len, Str
 // ---------------------------------------------------------------------------
 
 template<typename T>
-bool FlatIndexWriter::writeArraySection(FILE* f, const std::vector<T>& vec,
+bool FlatIndexWriter::writeArraySection(FILE* f, const DiskVector<T>& vec,
                                          uint32_t& outSize, uint32_t& outCRC) {
     if (vec.size() > UINT32_MAX / sizeof(T)) return false;
     size_t bytes = vec.size() * sizeof(T);
@@ -412,7 +412,7 @@ bool FlatIndexWriter::load(SearchEngine& engine, IndexMetadata* outMeta, bool ma
     };
 
     // Helper: read array section directly into target vector (no intermediate buffer)
-    auto readArrayDirect = [&]<typename T>(uint32_t sectionId, std::vector<T>& vec,
+    auto readArrayDirect = [&]<typename T>(uint32_t sectionId, DiskVector<T>& vec,
                                             uint32_t expectedCount, const char* name) -> bool {
         if (sectionIdx[sectionId] == 0xFFFFFFFF) {
             LOG_ERROR("FlatIndexWriter", "Missing section: " << name);
@@ -456,12 +456,12 @@ bool FlatIndexWriter::load(SearchEngine& engine, IndexMetadata* outMeta, bool ma
     }
 
     // Read array sections directly into target vectors (in-place CRC)
-    std::vector<uint32_t> pathIndices;
-    std::vector<uint8_t> types;
-    std::vector<uint64_t> sizes;
-    std::vector<int64_t> modTimes;
-    std::vector<uint64_t> inodes;
-    std::vector<int32_t> devIds;
+    DiskVector<uint32_t> pathIndices;
+    DiskVector<uint8_t> types;
+    DiskVector<uint64_t> sizes;
+    DiskVector<int64_t> modTimes;
+    DiskVector<uint64_t> inodes;
+    DiskVector<int32_t> devIds;
 
     if (!readArrayDirect(kSectionPathIndices, pathIndices, n, "PATH_INDICES")) { fclose(f); return false; }
     if (!readArrayDirect(kSectionTypes, types, n, "TYPES")) { fclose(f); return false; }

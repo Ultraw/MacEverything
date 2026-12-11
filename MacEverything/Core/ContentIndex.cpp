@@ -471,7 +471,7 @@ void ContentIndex::removeFileInternal(uint32_t fileIndex) {
     fileInfos_.erase(it);
 }
 
-void ContentIndex::remapFileIndices(const std::unordered_map<uint32_t, uint32_t>& remap) {
+void ContentIndex::remapFileIndices(const DiskHashMap<uint32_t, uint32_t>& remap) {
     std::unique_lock lock(mutex_);
 
     // Rebuild fileInfos_ with new indices

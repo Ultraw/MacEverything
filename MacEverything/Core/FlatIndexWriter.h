@@ -87,7 +87,7 @@ private:
 
     /// Write raw array section
     template<typename T>
-    static bool writeArraySection(FILE* f, const std::vector<T>& vec,
+    static bool writeArraySection(FILE* f, const DiskVector<T>& vec,
                                   uint32_t& outSize, uint32_t& outCRC);
 
     /// Write metadata key-value pairs section

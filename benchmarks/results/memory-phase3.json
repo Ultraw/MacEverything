@@ -1,0 +1,1060 @@
+{
+  "date": "2026-12-11",
+  "baseline_commit": "6205f8f",
+  "scope": "Offline search core; same immutable v6 snapshot, 12 queries x 3 rounds, top 200. No UI, watchers, content indexing or WAL replay. MiB = 1048576 bytes. Whole-application observations are recorded separately.",
+  "input_sha256": "168f2f33f5a36ce5e30e0e71a3167db560c414350c9d98b85af5003c3da102e0",
+  "summary": {
+    "phase3_disk_run1": {
+      "after_queries_footprint_MiB": 71.0323,
+      "approx_heap_MiB": 14.0818,
+      "warm_p50_ms": 10.49658,
+      "warm_p95_ms": 546.219,
+      "matched_query_count": 36
+    },
+    "phase3_disk_run2": {
+      "after_queries_footprint_MiB": 70.2823,
+      "approx_heap_MiB": 14.0818,
+      "warm_p50_ms": 9.047934999999999,
+      "warm_p95_ms": 459.563,
+      "matched_query_count": 36
+    }
+  },
+  "runs": {
+    "phase3_disk_run1": [
+      {
+        "phase": "loaded",
+        "ms": 2899.38,
+        "footprint_MiB": 16.1883,
+        "rss_MiB": 408.578,
+        "peak_rss_MiB": 408.578,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 0,
+        "mapped_strings_MiB": 188.712,
+        "mapped_postings_MiB": 0,
+        "mapped_metadata_MiB": 50.509,
+        "mapped_path_lookup_MiB": 141.451,
+        "pinyin_strings_heap_MiB": 0,
+        "path_hash_heap_MiB": 0,
+        "directory_lookups_heap_MiB": 0,
+        "name_postings_heap_MiB": 0
+      },
+      {
+        "phase": "indexed",
+        "ms": 14415.7,
+        "footprint_MiB": 69.0166,
+        "rss_MiB": 591.953,
+        "peak_rss_MiB": 841.953,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 14.0818,
+        "mapped_strings_MiB": 201.667,
+        "mapped_postings_MiB": 108.712,
+        "mapped_metadata_MiB": 50.509,
+        "mapped_path_lookup_MiB": 149.344,
+        "pinyin_strings_heap_MiB": 0,
+        "path_hash_heap_MiB": 0,
+        "directory_lookups_heap_MiB": 0,
+        "name_postings_heap_MiB": 0
+      },
+      {
+        "query": 0,
+        "round": 0,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 13.4116
+      },
+      {
+        "query": 1,
+        "round": 0,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 22.4187
+      },
+      {
+        "query": 2,
+        "round": 0,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.38387
+      },
+      {
+        "query": 3,
+        "round": 0,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.893667
+      },
+      {
+        "query": 4,
+        "round": 0,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 440.619
+      },
+      {
+        "query": 5,
+        "round": 0,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 12.0832
+      },
+      {
+        "query": 6,
+        "round": 0,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.7195
+      },
+      {
+        "query": 7,
+        "round": 0,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 488.129
+      },
+      {
+        "query": 8,
+        "round": 0,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.627875
+      },
+      {
+        "query": 9,
+        "round": 0,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.72367
+      },
+      {
+        "query": 10,
+        "round": 0,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 3.9445
+      },
+      {
+        "query": 11,
+        "round": 0,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.4565
+      },
+      {
+        "query": 0,
+        "round": 1,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 13.5877
+      },
+      {
+        "query": 1,
+        "round": 1,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 21.67
+      },
+      {
+        "query": 2,
+        "round": 1,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.28967
+      },
+      {
+        "query": 3,
+        "round": 1,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.560292
+      },
+      {
+        "query": 4,
+        "round": 1,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 454.832
+      },
+      {
+        "query": 5,
+        "round": 1,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 12.0465
+      },
+      {
+        "query": 6,
+        "round": 1,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.59296
+      },
+      {
+        "query": 7,
+        "round": 1,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 435.668
+      },
+      {
+        "query": 8,
+        "round": 1,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.653125
+      },
+      {
+        "query": 9,
+        "round": 1,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.119
+      },
+      {
+        "query": 10,
+        "round": 1,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 2.91908
+      },
+      {
+        "query": 11,
+        "round": 1,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.390958
+      },
+      {
+        "query": 0,
+        "round": 2,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 15.7227
+      },
+      {
+        "query": 1,
+        "round": 2,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 21.8457
+      },
+      {
+        "query": 2,
+        "round": 2,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.30067
+      },
+      {
+        "query": 3,
+        "round": 2,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.555625
+      },
+      {
+        "query": 4,
+        "round": 2,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 546.219
+      },
+      {
+        "query": 5,
+        "round": 2,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 15.8113
+      },
+      {
+        "query": 6,
+        "round": 2,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 11.7565
+      },
+      {
+        "query": 7,
+        "round": 2,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 549.336
+      },
+      {
+        "query": 8,
+        "round": 2,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 1.32433
+      },
+      {
+        "query": 9,
+        "round": 2,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 11.4002
+      },
+      {
+        "query": 10,
+        "round": 2,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 3.79992
+      },
+      {
+        "query": 11,
+        "round": 2,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.380167
+      },
+      {
+        "phase": "after_queries",
+        "ms": 0,
+        "footprint_MiB": 71.0323,
+        "rss_MiB": 594.25,
+        "peak_rss_MiB": 841.953,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 14.0818,
+        "mapped_strings_MiB": 201.667,
+        "mapped_postings_MiB": 108.712,
+        "mapped_metadata_MiB": 50.509,
+        "mapped_path_lookup_MiB": 149.344,
+        "pinyin_strings_heap_MiB": 0,
+        "path_hash_heap_MiB": 0,
+        "directory_lookups_heap_MiB": 0,
+        "name_postings_heap_MiB": 0
+      }
+    ],
+    "phase3_disk_run2": [
+      {
+        "phase": "loaded",
+        "ms": 2400.1,
+        "footprint_MiB": 16.2039,
+        "rss_MiB": 408.562,
+        "peak_rss_MiB": 408.562,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 0,
+        "mapped_strings_MiB": 188.712,
+        "mapped_postings_MiB": 0,
+        "mapped_metadata_MiB": 50.509,
+        "mapped_path_lookup_MiB": 141.451,
+        "pinyin_strings_heap_MiB": 0,
+        "path_hash_heap_MiB": 0,
+        "directory_lookups_heap_MiB": 0,
+        "name_postings_heap_MiB": 0
+      },
+      {
+        "phase": "indexed",
+        "ms": 13042.5,
+        "footprint_MiB": 68.126,
+        "rss_MiB": 589.891,
+        "peak_rss_MiB": 840.891,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 14.0818,
+        "mapped_strings_MiB": 201.667,
+        "mapped_postings_MiB": 108.712,
+        "mapped_metadata_MiB": 50.509,
+        "mapped_path_lookup_MiB": 149.344,
+        "pinyin_strings_heap_MiB": 0,
+        "path_hash_heap_MiB": 0,
+        "directory_lookups_heap_MiB": 0,
+        "name_postings_heap_MiB": 0
+      },
+      {
+        "query": 0,
+        "round": 0,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 12.4265
+      },
+      {
+        "query": 1,
+        "round": 0,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 20.5983
+      },
+      {
+        "query": 2,
+        "round": 0,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.26829
+      },
+      {
+        "query": 3,
+        "round": 0,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.56525
+      },
+      {
+        "query": 4,
+        "round": 0,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 433.529
+      },
+      {
+        "query": 5,
+        "round": 0,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 12.0342
+      },
+      {
+        "query": 6,
+        "round": 0,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 8.98304
+      },
+      {
+        "query": 7,
+        "round": 0,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 431.509
+      },
+      {
+        "query": 8,
+        "round": 0,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.629459
+      },
+      {
+        "query": 9,
+        "round": 0,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.277
+      },
+      {
+        "query": 10,
+        "round": 0,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 3.49179
+      },
+      {
+        "query": 11,
+        "round": 0,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.368125
+      },
+      {
+        "query": 0,
+        "round": 1,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 15.2538
+      },
+      {
+        "query": 1,
+        "round": 1,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 29.946
+      },
+      {
+        "query": 2,
+        "round": 1,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.92267
+      },
+      {
+        "query": 3,
+        "round": 1,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.809375
+      },
+      {
+        "query": 4,
+        "round": 1,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 465.75
+      },
+      {
+        "query": 5,
+        "round": 1,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 12.1434
+      },
+      {
+        "query": 6,
+        "round": 1,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.01183
+      },
+      {
+        "query": 7,
+        "round": 1,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 444.316
+      },
+      {
+        "query": 8,
+        "round": 1,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.65975
+      },
+      {
+        "query": 9,
+        "round": 1,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.27425
+      },
+      {
+        "query": 10,
+        "round": 1,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 3.1215
+      },
+      {
+        "query": 11,
+        "round": 1,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.386875
+      },
+      {
+        "query": 0,
+        "round": 2,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 14.809
+      },
+      {
+        "query": 1,
+        "round": 2,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 22.7397
+      },
+      {
+        "query": 2,
+        "round": 2,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.31704
+      },
+      {
+        "query": 3,
+        "round": 2,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.580625
+      },
+      {
+        "query": 4,
+        "round": 2,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 459.563
+      },
+      {
+        "query": 5,
+        "round": 2,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 11.2482
+      },
+      {
+        "query": 6,
+        "round": 2,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.08404
+      },
+      {
+        "query": 7,
+        "round": 2,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 438.929
+      },
+      {
+        "query": 8,
+        "round": 2,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.558375
+      },
+      {
+        "query": 9,
+        "round": 2,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 8.20925
+      },
+      {
+        "query": 10,
+        "round": 2,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 2.28963
+      },
+      {
+        "query": 11,
+        "round": 2,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.324375
+      },
+      {
+        "phase": "after_queries",
+        "ms": 0,
+        "footprint_MiB": 70.2823,
+        "rss_MiB": 592.281,
+        "peak_rss_MiB": 840.891,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 14.0818,
+        "mapped_strings_MiB": 201.667,
+        "mapped_postings_MiB": 108.712,
+        "mapped_metadata_MiB": 50.509,
+        "mapped_path_lookup_MiB": 149.344,
+        "pinyin_strings_heap_MiB": 0,
+        "path_hash_heap_MiB": 0,
+        "directory_lookups_heap_MiB": 0,
+        "name_postings_heap_MiB": 0
+      }
+    ]
+  },
+  "whole_application": {
+    "mode": "normal launch with one search window, hidden after readiness; realtime monitoring and maintenance enabled; existing content configuration has no selected extensions",
+    "before": {
+      "footprint_bytes": 70108720,
+      "rss_bytes": 99500032,
+      "peak_footprint_bytes": 106333744
+    },
+    "status_before": {
+      "recordCount": 1595948,
+      "liveRecordCount": 1595943,
+      "phase2Pending": false,
+      "contentIndexedFileCount": 0
+    },
+    "queries": [
+      {
+        "query": 0,
+        "round": 0,
+        "count": 200,
+        "ms": 102.331
+      },
+      {
+        "query": 1,
+        "round": 0,
+        "count": 200,
+        "ms": 35.378
+      },
+      {
+        "query": 2,
+        "round": 0,
+        "count": 200,
+        "ms": 6.097
+      },
+      {
+        "query": 3,
+        "round": 0,
+        "count": 200,
+        "ms": 67.698
+      },
+      {
+        "query": 4,
+        "round": 0,
+        "count": 200,
+        "ms": 712.826
+      },
+      {
+        "query": 5,
+        "round": 0,
+        "count": 200,
+        "ms": 26.368
+      },
+      {
+        "query": 6,
+        "round": 0,
+        "count": 200,
+        "ms": 13.705
+      },
+      {
+        "query": 7,
+        "round": 0,
+        "count": 121,
+        "ms": 471.069
+      },
+      {
+        "query": 8,
+        "round": 0,
+        "count": 200,
+        "ms": 20.726
+      },
+      {
+        "query": 9,
+        "round": 0,
+        "count": 200,
+        "ms": 24.017
+      },
+      {
+        "query": 10,
+        "round": 0,
+        "count": 200,
+        "ms": 8.657
+      },
+      {
+        "query": 11,
+        "round": 0,
+        "count": 54,
+        "ms": 6.93
+      },
+      {
+        "query": 0,
+        "round": 1,
+        "count": 200,
+        "ms": 23.62
+      },
+      {
+        "query": 1,
+        "round": 1,
+        "count": 200,
+        "ms": 38.633
+      },
+      {
+        "query": 2,
+        "round": 1,
+        "count": 200,
+        "ms": 5.66
+      },
+      {
+        "query": 3,
+        "round": 1,
+        "count": 200,
+        "ms": 3.773
+      },
+      {
+        "query": 4,
+        "round": 1,
+        "count": 200,
+        "ms": 537.284
+      },
+      {
+        "query": 5,
+        "round": 1,
+        "count": 200,
+        "ms": 16.42
+      },
+      {
+        "query": 6,
+        "round": 1,
+        "count": 200,
+        "ms": 12.619
+      },
+      {
+        "query": 7,
+        "round": 1,
+        "count": 121,
+        "ms": 498.864
+      },
+      {
+        "query": 8,
+        "round": 1,
+        "count": 200,
+        "ms": 2.782
+      },
+      {
+        "query": 9,
+        "round": 1,
+        "count": 200,
+        "ms": 12.138
+      },
+      {
+        "query": 10,
+        "round": 1,
+        "count": 200,
+        "ms": 4.898
+      },
+      {
+        "query": 11,
+        "round": 1,
+        "count": 54,
+        "ms": 1.918
+      },
+      {
+        "query": 0,
+        "round": 2,
+        "count": 200,
+        "ms": 16.737
+      },
+      {
+        "query": 1,
+        "round": 2,
+        "count": 200,
+        "ms": 26.846
+      },
+      {
+        "query": 2,
+        "round": 2,
+        "count": 200,
+        "ms": 4.071
+      },
+      {
+        "query": 3,
+        "round": 2,
+        "count": 200,
+        "ms": 2.96
+      },
+      {
+        "query": 4,
+        "round": 2,
+        "count": 200,
+        "ms": 526.88
+      },
+      {
+        "query": 5,
+        "round": 2,
+        "count": 200,
+        "ms": 19.23
+      },
+      {
+        "query": 6,
+        "round": 2,
+        "count": 200,
+        "ms": 12.833
+      },
+      {
+        "query": 7,
+        "round": 2,
+        "count": 121,
+        "ms": 438.437
+      },
+      {
+        "query": 8,
+        "round": 2,
+        "count": 200,
+        "ms": 2.905
+      },
+      {
+        "query": 9,
+        "round": 2,
+        "count": 200,
+        "ms": 13.895
+      },
+      {
+        "query": 10,
+        "round": 2,
+        "count": 200,
+        "ms": 5.785
+      },
+      {
+        "query": 11,
+        "round": 2,
+        "count": 54,
+        "ms": 1.993
+      }
+    ],
+    "after": {
+      "footprint_bytes": 73254448,
+      "rss_bytes": 255279104,
+      "peak_footprint_bytes": 106333744
+    },
+    "status_after": {
+      "recordCount": 1595948,
+      "liveRecordCount": 1595943,
+      "phase2Pending": false,
+      "contentIndexedFileCount": 0
+    },
+    "memory_after": {
+      "recordCount": 1595948,
+      "liveRecordCount": 1595943,
+      "options": {
+        "enablePinyinInitials": true,
+        "enablePathTrigramIndex": true,
+        "enablePathIndex": true
+      },
+      "entries": {
+        "pathIndex": 1595943,
+        "pathLookup": 118835,
+        "lowerPathLookup": 118835,
+        "nameTrigram": 97615,
+        "pinyinTrigram": 23715,
+        "pathTrigram": 33642,
+        "extensionIndex": 7266
+      },
+      "memory": {
+        "totalApprox": {
+          "bytes": 14760683,
+          "mib": 14.08
+        },
+        "mappedStringBytes": {
+          "bytes": 229921490,
+          "mib": 219.27
+        },
+        "mappedPostingBytes": {
+          "bytes": 113974488,
+          "mib": 108.69
+        },
+        "mappedMetadataBytes": {
+          "bytes": 78999063,
+          "mib": 75.34
+        },
+        "mappedPathLookupBytes": {
+          "bytes": 161136050,
+          "mib": 153.67
+        },
+        "origNamePool": {
+          "bytes": 136,
+          "mib": 0.0
+        },
+        "namePool": {
+          "bytes": 136,
+          "mib": 0.0
+        },
+        "pinyinInitialsPool": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "pathPool": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "pathIndices": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "types": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "sizes": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "modTimes": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "inodes": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "devIds": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "pathIndex": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "pathLookup": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "lowerPathLookup": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "nameTrigram": {
+          "bytes": 7422652,
+          "mib": 7.08
+        },
+        "nameTrigramPostings": {
+          "bytes": 3640,
+          "mib": 0.0
+        },
+        "pinyinTrigram": {
+          "bytes": 1802372,
+          "mib": 1.72
+        },
+        "pinyinTrigramPostings": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "pathTrigram": {
+          "bytes": 2556832,
+          "mib": 2.44
+        },
+        "pathTrigramPostings": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "pathIdxToRecords": {
+          "bytes": 0,
+          "mib": 0.0
+        },
+        "extensionIndex": {
+          "bytes": 861059,
+          "mib": 0.82
+        },
+        "extensionIndexPostings": {
+          "bytes": 256,
+          "mib": 0.0
+        }
+      }
+    },
+    "helper_process_count": 0,
+    "window_configuration": "one 1429x733 search window; four 1470x33 system auxiliary windows excluded from search-window count",
+    "measurement_api": "proc_pid_rusage RUSAGE_INFO_V4: physical footprint (including compressed private memory); decimal MB = 1000000 bytes",
+    "stress_observation": {
+      "scenario": "stale snapshot event replay, repeated 677662-record application-directory rescans and compaction; additional restored windows",
+      "observed_peak_footprint_bytes": 743770584,
+      "observed_high_footprint_after_rescan_bytes": 743541280,
+      "acceptance": "80 MB not established after large rescans; allocator retention and unbounded scanner/event batches remain"
+    },
+    "idle_samples_10s_intervals": [
+      {
+        "footprint_bytes": 70747696,
+        "rss_bytes": 228786176,
+        "peak_footprint_bytes": 106333744
+      },
+      {
+        "footprint_bytes": 70780464,
+        "rss_bytes": 231686144,
+        "peak_footprint_bytes": 106333744
+      },
+      {
+        "footprint_bytes": 70780464,
+        "rss_bytes": 228409344,
+        "peak_footprint_bytes": 106333744
+      },
+      {
+        "footprint_bytes": 70829616,
+        "rss_bytes": 228392960,
+        "peak_footprint_bytes": 106333744
+      },
+      {
+        "footprint_bytes": 70846000,
+        "rss_bytes": 229097472,
+        "peak_footprint_bytes": 106333744
+      },
+      {
+        "footprint_bytes": 70846000,
+        "rss_bytes": 230981632,
+        "peak_footprint_bytes": 106333744
+      }
+    ]
+  },
+  "validation": {
+    "release_fast_checks_passed": 8027,
+    "release_fast_checks_failed": 0,
+    "asan_ubsan_focused_checks_passed": 6047,
+    "offline_query_matches_each_run": 36,
+    "http_queries": 36,
+    "duration_note": "short local validation; no 24-hour soak"
+  }
+}

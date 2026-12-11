@@ -35,6 +35,10 @@ static bool report(const char* phase, SearchEngine& engine, double ms) {
 #endif
 #ifdef DISK_POSTINGS
     std::cout << ",\"mapped_postings_MiB\":" << memory.mappedPostingBytes / mib
+#ifdef DISK_METADATA
+              << ",\"mapped_metadata_MiB\":" << memory.mappedMetadataBytes / mib
+              << ",\"mapped_path_lookup_MiB\":" << memory.mappedPathLookupBytes / mib
+#endif
               << ",\"pinyin_strings_heap_MiB\":" << memory.pinyinInitialsPoolBytes / mib
               << ",\"path_hash_heap_MiB\":" << memory.pathIndexApproxBytes / mib
               << ",\"directory_lookups_heap_MiB\":" << (memory.pathLookupApproxBytes + memory.lowerPathLookupApproxBytes) / mib
