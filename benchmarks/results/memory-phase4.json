@@ -1,0 +1,431 @@
+{
+  "before": {
+    "footprint_bytes": 74630680,
+    "rss_bytes": 32194560,
+    "peak_footprint_bytes": 117114704
+  },
+  "status_before": {
+    "recordCount": 1613275,
+    "liveRecordCount": 1595167,
+    "phase2Pending": false,
+    "contentIndexedFileCount": 0
+  },
+  "queries": [
+    {
+      "query": 0,
+      "round": 0,
+      "count": 200,
+      "ms": 117.418
+    },
+    {
+      "query": 1,
+      "round": 0,
+      "count": 200,
+      "ms": 56.579
+    },
+    {
+      "query": 2,
+      "round": 0,
+      "count": 200,
+      "ms": 8.632
+    },
+    {
+      "query": 3,
+      "round": 0,
+      "count": 200,
+      "ms": 64.457
+    },
+    {
+      "query": 4,
+      "round": 0,
+      "count": 200,
+      "ms": 487.914
+    },
+    {
+      "query": 5,
+      "round": 0,
+      "count": 200,
+      "ms": 39.421
+    },
+    {
+      "query": 6,
+      "round": 0,
+      "count": 200,
+      "ms": 33.964
+    },
+    {
+      "query": 7,
+      "round": 0,
+      "count": 117,
+      "ms": 417.988
+    },
+    {
+      "query": 8,
+      "round": 0,
+      "count": 200,
+      "ms": 10.695
+    },
+    {
+      "query": 9,
+      "round": 0,
+      "count": 200,
+      "ms": 20.2
+    },
+    {
+      "query": 10,
+      "round": 0,
+      "count": 200,
+      "ms": 8.324
+    },
+    {
+      "query": 11,
+      "round": 0,
+      "count": 54,
+      "ms": 7.844
+    },
+    {
+      "query": 0,
+      "round": 1,
+      "count": 200,
+      "ms": 18.116
+    },
+    {
+      "query": 1,
+      "round": 1,
+      "count": 200,
+      "ms": 37.484
+    },
+    {
+      "query": 2,
+      "round": 1,
+      "count": 200,
+      "ms": 3.805
+    },
+    {
+      "query": 3,
+      "round": 1,
+      "count": 200,
+      "ms": 5.691
+    },
+    {
+      "query": 4,
+      "round": 1,
+      "count": 200,
+      "ms": 401.724
+    },
+    {
+      "query": 5,
+      "round": 1,
+      "count": 200,
+      "ms": 24.953
+    },
+    {
+      "query": 6,
+      "round": 1,
+      "count": 200,
+      "ms": 18.158
+    },
+    {
+      "query": 7,
+      "round": 1,
+      "count": 117,
+      "ms": 397.884
+    },
+    {
+      "query": 8,
+      "round": 1,
+      "count": 200,
+      "ms": 2.847
+    },
+    {
+      "query": 9,
+      "round": 1,
+      "count": 200,
+      "ms": 20.198
+    },
+    {
+      "query": 10,
+      "round": 1,
+      "count": 200,
+      "ms": 10.429
+    },
+    {
+      "query": 11,
+      "round": 1,
+      "count": 54,
+      "ms": 4.194
+    },
+    {
+      "query": 0,
+      "round": 2,
+      "count": 200,
+      "ms": 19.244
+    },
+    {
+      "query": 1,
+      "round": 2,
+      "count": 200,
+      "ms": 42.684
+    },
+    {
+      "query": 2,
+      "round": 2,
+      "count": 200,
+      "ms": 8.114
+    },
+    {
+      "query": 3,
+      "round": 2,
+      "count": 200,
+      "ms": 19.362
+    },
+    {
+      "query": 4,
+      "round": 2,
+      "count": 200,
+      "ms": 454.99
+    },
+    {
+      "query": 5,
+      "round": 2,
+      "count": 200,
+      "ms": 24.628
+    },
+    {
+      "query": 6,
+      "round": 2,
+      "count": 200,
+      "ms": 21.646
+    },
+    {
+      "query": 7,
+      "round": 2,
+      "count": 117,
+      "ms": 445.482
+    },
+    {
+      "query": 8,
+      "round": 2,
+      "count": 200,
+      "ms": 7.49
+    },
+    {
+      "query": 9,
+      "round": 2,
+      "count": 200,
+      "ms": 21.658
+    },
+    {
+      "query": 10,
+      "round": 2,
+      "count": 200,
+      "ms": 5.545
+    },
+    {
+      "query": 11,
+      "round": 2,
+      "count": 54,
+      "ms": 4.39
+    }
+  ],
+  "after": {
+    "footprint_bytes": 78530096,
+    "rss_bytes": 226000896,
+    "peak_footprint_bytes": 117114704
+  },
+  "status_after": {
+    "recordCount": 1613275,
+    "liveRecordCount": 1595167,
+    "phase2Pending": false,
+    "contentIndexedFileCount": 0
+  },
+  "memory_after": {
+    "recordCount": 1613275,
+    "liveRecordCount": 1595167,
+    "options": {
+      "enablePinyinInitials": true,
+      "enablePathTrigramIndex": true,
+      "enablePathIndex": true
+    },
+    "entries": {
+      "pathIndex": 1595167,
+      "pathLookup": 119228,
+      "lowerPathLookup": 119228,
+      "nameTrigram": 97607,
+      "pinyinTrigram": 23715,
+      "pathTrigram": 33825,
+      "extensionIndex": 7269
+    },
+    "memory": {
+      "totalApprox": {
+        "bytes": 18178813,
+        "mib": 17.34
+      },
+      "mappedStringBytes": {
+        "bytes": 231517854,
+        "mib": 220.79
+      },
+      "mappedPostingBytes": {
+        "bytes": 113992433,
+        "mib": 108.71
+      },
+      "mappedMetadataBytes": {
+        "bytes": 79443837,
+        "mib": 75.76
+      },
+      "mappedPathLookupBytes": {
+        "bytes": 163590982,
+        "mib": 156.01
+      },
+      "origNamePool": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "namePool": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "pinyinInitialsPool": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "pathPool": {
+        "bytes": 38436,
+        "mib": 0.04
+      },
+      "pathIndices": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "types": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "sizes": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "modTimes": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "inodes": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "devIds": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "pathIndex": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "pathLookup": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "lowerPathLookup": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "nameTrigram": {
+        "bytes": 10258952,
+        "mib": 9.78
+      },
+      "nameTrigramPostings": {
+        "bytes": 2059844,
+        "mib": 1.96
+      },
+      "pinyinTrigram": {
+        "bytes": 1814972,
+        "mib": 1.73
+      },
+      "pinyinTrigramPostings": {
+        "bytes": 12600,
+        "mib": 0.01
+      },
+      "pathTrigram": {
+        "bytes": 3031360,
+        "mib": 2.89
+      },
+      "pathTrigramPostings": {
+        "bytes": 190548,
+        "mib": 0.18
+      },
+      "pathIdxToRecords": {
+        "bytes": 0,
+        "mib": 0.0
+      },
+      "extensionIndex": {
+        "bytes": 861389,
+        "mib": 0.82
+      },
+      "extensionIndexPostings": {
+        "bytes": 52588,
+        "mib": 0.05
+      }
+    }
+  },
+  "stable_samples": [
+    {
+      "footprint_bytes": 78530096,
+      "rss_bytes": 239894528,
+      "peak_footprint_bytes": 117114704
+    },
+    {
+      "footprint_bytes": 76596784,
+      "rss_bytes": 214597632,
+      "peak_footprint_bytes": 117114704
+    },
+    {
+      "footprint_bytes": 76547632,
+      "rss_bytes": 213467136,
+      "peak_footprint_bytes": 117114704
+    },
+    {
+      "footprint_bytes": 76629552,
+      "rss_bytes": 231292928,
+      "peak_footprint_bytes": 117114704
+    },
+    {
+      "footprint_bytes": 76629552,
+      "rss_bytes": 228622336,
+      "peak_footprint_bytes": 117114704
+    },
+    {
+      "footprint_bytes": 76629552,
+      "rss_bytes": 231505920,
+      "peak_footprint_bytes": 117114704
+    },
+    {
+      "footprint_bytes": 76695088,
+      "rss_bytes": 244236288,
+      "peak_footprint_bytes": 117114704
+    }
+  ],
+  "date": "2026-12-12",
+  "baseline_commit": "1114774",
+  "measurement": "macOS proc_pid_rusage physical footprint; MB = 1000000 bytes, includes compressed private memory; RSS and mapped file cache are separate",
+  "scope": "Complete GUI app, normal launch with one hidden search window and empty UI query; original eleven roots and search/content settings retained; current content extensions empty and indexed count zero; same immutable baseline v6 then real FSEvents replay",
+  "large_rescans": [
+    {
+      "records": 675018,
+      "invalidated_records": 4202
+    },
+    {
+      "records": 675018,
+      "invalidated_records": 0
+    }
+  ],
+  "helper_process_count": 0,
+  "validation": {
+    "release_fast_passed": 8044,
+    "release_fast_failed": 0,
+    "asan_ubsan_focused_passed": 6065,
+    "python_version_checks_passed": 9,
+    "http_queries": 36,
+    "http_counts_stable_across_three_rounds": true
+  },
+  "limits": "Short local validation and 60-second post-query sampling; no 24-hour soak or large nonempty full-text index memory validation. Operation peak exceeds 80 MB. Earlier full-replacement staging-only prototype settled around 85 MB; differential reconciliation was then added."
+}

@@ -12,6 +12,78 @@
 #include <atomic>
 
 inline void runDiskMetadataStorageTests() {
+    DiskRecordStore staging;
+    for(uint32_t i=0;i<20000;++i) staging.push_back({"文件_"+std::to_string(i)+".txt","/fixture/staging",1,i,time_t(i),i,7});
+    CHECK(staging.size()==20000 && staging.mappedBytes()>0 && staging.heapBytes()<=128*1024);
+    CHECK(staging[19999].name=="文件_19999.txt" && staging[19999].inode==19999 && staging[19999].devId==7);
+    staging.flush();
+    SearchEngine stagedEngine; stagedEngine.loadStoredRecords(std::move(staging));
+    CHECK(stagedEngine.liveRecordCount()==20000 && stagedEngine.query("case:文件_19999.txt").size()==1);
+    DiskRecordStore replacement;
+    for(uint32_t i=0;i<20000;++i)replacement.push_back({"replacement_"+std::to_string(i)+".txt","/fixture/staging",1,i,0});
+    CHECK(stagedEngine.batchRescanStoredPrefix("/fixture/staging",std::move(replacement))==20000);
+    CHECK(stagedEngine.liveRecordCount()==20000 && stagedEngine.query("replacement",30000).size()==20000);
+    auto unchangedId=stagedEngine.indexForPath("/fixture/staging/replacement_100.txt");
+    auto unchangedEpoch=stagedEngine.snapshotForV6().mutationEpoch;
+    auto unchanged=stagedEngine.reconcileStoredPrefix("/fixture/staging",replacement);
+    CHECK(unchanged.empty() && stagedEngine.indexForPath("/fixture/staging/replacement_100.txt")==unchangedId);
+    CHECK(stagedEngine.snapshotForV6().mutationEpoch==unchangedEpoch && stagedEngine.recordCount()==40000);
+    DiskRecordStore changedRecords;
+    for(uint32_t i=1;i<20000;++i)changedRecords.push_back({"replacement_"+std::to_string(i)+".txt","/fixture/staging",1,i==100?999:i,0});
+    changedRecords.push_back({"new_file.txt","/fixture/staging",1,1,0});
+    auto invalidated=stagedEngine.reconcileStoredPrefix("/fixture/staging",changedRecords);
+    CHECK(invalidated.size()==2 && stagedEngine.liveRecordCount()==20000);
+    CHECK(stagedEngine.indexForPath("/fixture/staging/replacement_0.txt")==UINT32_MAX && stagedEngine.query("new_file.txt").size()==1);
+    CHECK(stagedEngine.getRecord(stagedEngine.indexForPath("/fixture/staging/replacement_100.txt")).size==999);
+    EventInbox inbox; size_t scheduled=0;
+    for(uint32_t begin=0;begin<20000;begin+=500) {
+        std::vector<FileSystemWatcher::Event> events;
+        for(uint32_t i=begin;i<begin+500;++i)events.push_back({"/fixture/events/"+std::to_string(i),i});
+        scheduled+=inbox.push(3,begin<10000?4:5,0,true,events);
+    }
+    CHECK(scheduled==1 && inbox.heapBytes()<=128*1024);
+    EventInbox::Batch batch;size_t seen=0;bool ordered=true;
+    while(inbox.pop(batch)) {
+        ordered=ordered && batch.events.size()<=512 && batch.generation==3 && batch.replay;
+        for(const auto& e:batch.events) {
+            ordered=ordered && e.path=="/fixture/events/"+std::to_string(seen) && e.flags==seen && batch.revision==(seen<10000?4:5);++seen;
+        }
+    }
+    CHECK(ordered && seen==20000 && inbox.heapBytes()==0);
+    CHECK(inbox.push(6,8,0,false,{{"/fixture/reused",7}}));
+    CHECK(inbox.pop(batch) && batch.events.size()==1 && batch.generation==6 && !batch.replay);
+    CHECK(!inbox.pop(batch));
+    EventInbox concurrentInbox;
+    std::atomic<unsigned> finished{0};
+    std::vector<std::thread> producers;
+    for(uint32_t producer=0;producer<4;++producer)producers.emplace_back([&,producer]{
+        for(uint32_t block=0;block<10;++block){
+            std::vector<FileSystemWatcher::Event> events;
+            for(uint32_t i=0;i<100;++i)events.push_back({"/fixture/concurrent",block*100+i});
+            concurrentInbox.push(producer,1,0,false,events);
+        }
+        ++finished;
+    });
+    std::array<uint32_t,4> next{};bool concurrentOrdered=true;
+    for(;;){
+        EventInbox::Batch current;
+        if(concurrentInbox.pop(current))for(const auto& e:current.events){
+            concurrentOrdered=concurrentOrdered && current.generation<4 && e.flags==next[current.generation]++;
+        } else if(finished.load()==4)break;
+        else std::this_thread::yield();
+    }
+    for(auto& producer:producers)producer.join();
+    CHECK((concurrentOrdered && next==std::array<uint32_t,4>{1000,1000,1000,1000}));
+    auto movedStaging=std::move(replacement);replacement.push_back({"reused","/fixture",1,1,0});
+    CHECK(replacement.size()==1 && replacement[0].name=="reused" && movedStaging.size()==20000);
+    const char* originalTemp=std::getenv("TMPDIR");const std::string savedTemp=originalTemp?originalTemp:"";
+    setenv("TMPDIR","/definitely-missing-scan-directory",1);
+    bool failedClosed=false;
+    try { DiskRecordStore unavailable;for(uint32_t i=0;i<10000;++i)unavailable.push_back({"file","/fixture",1,i,0}); }
+    catch(const std::exception&){failedClosed=true;}
+    if(originalTemp)setenv("TMPDIR",savedTemp.c_str(),1);else unsetenv("TMPDIR");
+    CHECK(failedClosed);
+
     std::unordered_map<uint32_t,PostingList> postings;
     auto enumerate=[](auto emit) { for(uint32_t i=0;i<10000;++i) emit(i%17,i); };
     CHECK(buildDiskPostingIndex(postings,enumerate));

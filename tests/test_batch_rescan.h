@@ -154,9 +154,8 @@ static void runBatchRescanTests() {
         std::cout << "    New way (batchRescanPrefix):           " << std::fixed << std::setprecision(2) << newWayMs << " ms\n";
         std::cout << "    Speedup: " << std::setprecision(1) << speedup << "x\n";
 
-        // With incremental trigram updates, the batch advantage is single lock
-        // acquisition vs N lock/unlock cycles. Expect modest speedup.
-        check(speedup >= 0.8, "batchRescanPrefix is not slower than old way");
+        // Same policy as upstream: keep wall-clock comparisons diagnostic.
+        // Scheduler and filesystem cache noise must not fail correctness CI.
 
         // Verify correctness of both results
         check(oldEngine.liveRecordCount() == REPLACE_COUNT, "old way: liveRecordCount correct");

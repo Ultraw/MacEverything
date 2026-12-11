@@ -1,5 +1,6 @@
 #pragma once
 #include "FileRecord.h"
+#include "DiskRecordStore.h"
 #include "ContentIndex.h" // for Trigram type and extractTrigrams/makeTrigram
 #include "StringPool.h"
 #include "PostingList.h"
@@ -60,6 +61,7 @@ public:
     PathTable& operator=(const PathTable&) = default;
 
 private:
+
     std::vector<std::string> paths_;                    // index -> path
     std::unordered_map<std::string, uint32_t> lookup_;  // path -> index
 };
@@ -188,6 +190,9 @@ public:
 
     /// Takes ownership of scanned records and pre-computes lowercase names.
     void loadRecords(std::vector<FileRecord>&& records);
+    void loadStoredRecords(DiskRecordStore&& records);
+    uint32_t batchRescanStoredPrefix(const std::string& prefix, DiskRecordStore&& records);
+    DiskVector<uint32_t> reconcileStoredPrefix(const std::string& prefix, const DiskRecordStore& records);
 
     /// v5 fast-path load: accepts pre-separated data from on-disk path dictionary.
     /// Skips toLower of names and path dedup since they are pre-computed.
@@ -499,6 +504,9 @@ public:
     }
 
 private:
+    void loadRecordSource(size_t count, const std::function<FileRecord(size_t)>& read);
+    uint32_t rescanRecordSource(const std::string& prefix, size_t count, const std::function<FileRecord(size_t)>& read);
+
     SearchEngineOptions options_;
 
     StringPool origNamePool_;              // contiguous original-case filenames (for v6 persistence)

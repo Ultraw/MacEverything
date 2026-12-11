@@ -26,9 +26,15 @@ def audit(root):
     for path in sorted(paths):
         relative = path.relative_to(root)
         text = path.read_text(encoding="utf-8")
+        # An upstream comparison may name the external version in its filename
+        # and body without declaring it to be a released Fork version.
+        upstream_review = re.fullmatch(
+            r"docs/research/upstream-(1\.\d+\.\d+)-merge-review\.md", relative.as_posix())
+        reference_version = upstream_review.group(1) if upstream_review else None
         for number, line in enumerate(text.splitlines(), 1):
             for match in VERSION_PATTERN.finditer(line):
-                if match.group().lstrip("v") not in ALLOWED_VERSIONS:
+                if (match.group().lstrip("v") not in ALLOWED_VERSIONS and
+                        match.group().lstrip("v") != reference_version):
                     errors.append(f"{relative}:{number}: unsupported app version {match.group()}")
         if path.suffix != ".md":
             continue

@@ -510,9 +510,14 @@ void ServiceEngine::startFullScan(StartupCallback completion) {
             return;
         }
 
-        auto results = scanner->takeResults();
+        auto results = scanner->takeStoredResults();
+        if(!scanner->isComplete()) {
+            {std::lock_guard<std::mutex> stateLock(this->lifecycleStateMutex_);
+             if(this->isGenerationCurrent(generation))this->isScanning_.store(false,std::memory_order_release);}
+            if(completion)completion(0,false);this->applyDeferredVolumeWork(false);return;
+        }
         auto engine = std::make_shared<SearchEngine>(searchOptionsFromConfig(config));
-        engine->loadRecords(std::move(results));
+        engine->loadStoredRecords(std::move(results));
         uint32_t count = engine->liveRecordCount();
 
         auto elapsed = std::chrono::duration<double>(
@@ -873,7 +878,7 @@ void ServiceEngine::retireDeferredEventSnapshotUnlocked() {
 
 ServiceEngine::SnapshotPublishResult ServiceEngine::publishScannedRecords(
     const std::shared_ptr<SearchEngine>& engine,
-    std::vector<FileRecord> records,
+    DiskRecordStore records,
     const std::shared_ptr<ContentIndex>& replacementContent,
     const std::shared_ptr<IndexPersistence>& persistence,
     uint64_t generation)
@@ -888,7 +893,7 @@ ServiceEngine::SnapshotPublishResult ServiceEngine::publishScannedRecords(
         // Local drains already hold batches stamped with the previous id.
         // discardDeferredEvents() only sees the shared queue.
         retireDeferredEventSnapshotUnlocked();
-        engine->loadRecords(std::move(records));
+        engine->loadStoredRecords(std::move(records));
         if (replacementContent) {
             std::unique_lock contentLock(contentMutex_);
             contentIndex_ = replacementContent;
@@ -1011,10 +1016,7 @@ void ServiceEngine::backgroundSyncEngine(
                 // drains the watcher queue, and a mutation can stop a watcher.
                 const uint64_t indexRevision =
                     this->indexRevision_.load(std::memory_order_acquire);
-                dispatch_async(this->mutationQueue_, ^{
-                    this->applyOrDeferEvents(generation, indexRevision, events, engine,
-                                             /*allowWhileSyncing=*/true);
-                });
+                this->queueEventBatch(generation,indexRevision,std::move(events),engine,true);
             },
             [replayDone, journalTruncated, watcherPtr, sem] {
                 replayDone->store(true);
@@ -1121,7 +1123,12 @@ void ServiceEngine::backgroundSyncEngine(
             return;
         }
 
-        auto freshRecords = scanner->takeResults();
+        auto freshRecords = scanner->takeStoredResults();
+        if(!scanner->isComplete()) {
+            {std::lock_guard<std::mutex> stateLock(this->lifecycleStateMutex_);
+             if(this->isGenerationCurrent(generation))this->isSyncing_.store(false,std::memory_order_release);}
+            this->applyDeferredVolumeWork();return;
+        }
         // isSyncing_ is still true, so live mutations stay queued. Stop the
         // previous content store before publishing the replacement index.
         std::shared_ptr<ContentIndex> replacementContent;

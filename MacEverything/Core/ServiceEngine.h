@@ -5,6 +5,7 @@
 #include "IndexPersistence.h"
 #include "FileSystemWatcher.h"
 #include "DirectoryScanner.h"
+#include "EventInbox.h"
 #include "HttpServer.h"
 #include "InstanceLock.h"
 #include "RescanDebounce.h"
@@ -254,7 +255,7 @@ private:
     /// `lifecycleGeneration_`.
     SnapshotPublishResult publishScannedRecords(
         const std::shared_ptr<SearchEngine>& engine,
-        std::vector<FileRecord> records,
+        DiskRecordStore records,
         const std::shared_ptr<ContentIndex>& replacementContent,
         const std::shared_ptr<IndexPersistence>& persistence,
         uint64_t generation);
@@ -369,7 +370,7 @@ private:
         Kind kind = Kind::Rescan;
         std::string path;
         std::string newPath;
-        std::vector<FileSystemWatcher::Event> events;
+        std::shared_ptr<DiskRecordStore> events;
         /// Generation that produced `events`. A later rebuild must not apply
         /// them to the replacement index.
         uint64_t generation = 0;
@@ -383,6 +384,9 @@ private:
         bool cancelIfRemounted = false;
     };
     std::vector<DeferredVolumeWork> deferredVolumeWork_;
+    EventInbox eventInbox_;
+    std::atomic<bool> eventStorageRecovery_{false};
+    void queueEventBatch(uint64_t generation, uint64_t revision, std::vector<FileSystemWatcher::Event> events, std::shared_ptr<SearchEngine> requiredEngine, bool replay);
     bool deferredMonitoringRefresh_ = false;
 
     // ── Rescan debounce state ──

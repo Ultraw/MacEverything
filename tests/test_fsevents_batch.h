@@ -157,6 +157,9 @@ static void runFSEventsBatchTests() {
             }
         });
 
+        // Ensure the reader participates even if the writer finishes within
+        // one scheduler quantum on an otherwise busy machine.
+        while(queryCount.load(std::memory_order_acquire)==0)std::this_thread::yield();
         // Writer thread: batch mutations
         for (int batch = 0; batch < 10; batch++) {
             std::vector<SearchEngine::MutationOp> ops;

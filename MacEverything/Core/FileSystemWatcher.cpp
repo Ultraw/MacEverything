@@ -191,7 +191,13 @@ void FileSystemWatcher::fseventsCallback(
 
     CFArrayRef paths = static_cast<CFArrayRef>(eventPaths);
     std::vector<Event> events;
-    events.reserve(numEvents);
+    constexpr size_t kEventBatchSize=512;
+    events.reserve(std::min(numEvents,kEventBatchSize));
+    auto callback=watcher->callback_;
+    auto deliver=[&] {
+        if(!events.empty() && callback)callback(std::move(events));
+        events.clear();events.reserve(kEventBatchSize);
+    };
 
     bool historyDone = false;
     std::vector<std::string> exclusions;
@@ -266,13 +272,10 @@ void FileSystemWatcher::fseventsCallback(
         }
 
         events.push_back({std::move(pathStr), flags});
+        if(events.size()==kEventBatchSize)deliver();
     }
 
-    auto callback = watcher->callback_;
-    if (!events.empty() && callback) {
-        LOG_DEBUG("FSWatcher", "Received " << events.size() << " events (from " << numEvents << " raw)");
-        callback(std::move(events));
-    }
+    deliver();
 
     // Fire replay-done callback after delivering any final events
     if (historyDone && watcher->onReplayDone_) {

@@ -110,6 +110,13 @@ public:
     }
     void clear() { DiskVector empty; swap(empty); }
     bool flush() const { return !mapped_ || msync(mapped_, capacity_ * sizeof(T), MS_SYNC) == 0; }
+    bool flushRange(size_t offset, size_t count) const {
+        if(!mapped_ || !count)return true;
+        if(offset>size() || count>size()-offset)return false;
+        const size_t page=static_cast<size_t>(sysconf(_SC_PAGESIZE));
+        const size_t first=(offset*sizeof(T)/page)*page;
+        return msync(reinterpret_cast<char*>(mapped_)+first,(offset+count)*sizeof(T)-first,MS_SYNC)==0;
+    }
     void swap(DiskVector& other) noexcept {
         heap_.swap(other.heap_); std::swap(mapped_, other.mapped_);
         std::swap(fd_, other.fd_); std::swap(size_, other.size_); std::swap(capacity_, other.capacity_);

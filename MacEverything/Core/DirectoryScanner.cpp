@@ -18,6 +18,11 @@
 static constexpr size_t ATTR_BUF_SIZE = 1 * 1024 * 1024; // 1 MB per-thread buffer
 
 namespace {
+struct ScanDescriptor {
+    int fd;
+    void close() { if(fd>=0){::close(fd);fd=-1;} }
+    ~ScanDescriptor(){close();}
+};
 
 bool pathContainsComponentPath(const std::string& path, const std::string& componentPath) {
     if (componentPath.empty()) return false;
@@ -190,20 +195,23 @@ void DirectoryScanner::scan(const std::vector<std::string>& rootPaths, const Sca
     }
 }
 
-std::vector<FileRecord> DirectoryScanner::takeResults() {
-    std::vector<FileRecord> merged;
-    size_t total = 0;
-    for (auto& v : threadResults_) total += v.size();
-    merged.reserve(total);
-    for (auto& v : threadResults_) {
-        merged.insert(merged.end(),
-                      std::make_move_iterator(v.begin()),
-                      std::make_move_iterator(v.end()));
-        v.clear();
-        v.shrink_to_fit();
+DiskRecordStore DirectoryScanner::takeStoredResults() {
+    DiskRecordStore merged;
+    try {
+        for (const auto& shard : threadResults_) for (auto record : shard) merged.push_back(record);
+        merged.flush();
+    } catch(const std::exception& error) {
+        LOG_ERROR("Scanner","Scan result merge failed: "<<error.what());
+        rootFailureCount_.fetch_add(1);merged.clear();
     }
     threadResults_.clear();
     return merged;
+}
+std::vector<FileRecord> DirectoryScanner::takeResults() {
+    auto stored = takeStoredResults();
+    std::vector<FileRecord> result; result.reserve(stored.size());
+    for(auto record : stored) result.push_back(std::move(record));
+    return result;
 }
 
 void DirectoryScanner::workerThread(int threadIndex) {
@@ -244,7 +252,11 @@ void DirectoryScanner::workerThread(int threadIndex) {
             activeTasks_.fetch_add(1, std::memory_order_acq_rel);
         }
 
-        scanDirectory(work.path, work.rootDev, buffer.get(), threadIndex);
+        try { scanDirectory(work.path, work.rootDev, buffer.get(), threadIndex); }
+        catch (const std::exception& error) {
+            LOG_ERROR("Scanner", "Scan staging failed: " << error.what());
+            rootFailureCount_.fetch_add(1); cancel();
+        }
 
         activeTasks_.fetch_sub(1, std::memory_order_acq_rel);
         queueCV_.notify_all();
@@ -260,7 +272,8 @@ void DirectoryScanner::scanDirectoryWithReaddir(const std::string& dirPath,
         return;
     }
 
-    std::vector<WorkItem> pendingDirs;
+    std::unique_ptr<DIR,decltype(&closedir)> directory(dir,closedir);
+    DiskRecordStore pendingDirs;
     int dirfd = ::dirfd(dir);
     while (!cancelled_.load(std::memory_order_relaxed)) {
         errno = 0;
@@ -295,7 +308,7 @@ void DirectoryScanner::scanDirectoryWithReaddir(const std::string& dirPath,
                 tolower(name[nameLen - 2]) == 'p' &&
                 tolower(name[nameLen - 1]) == 'p';
             if (!isAppBundle || config_.includeAppBundleContents) {
-                pendingDirs.push_back({childPath, rootDev});
+                pendingDirs.push_back({{},childPath,0,0,0,0,int32_t(rootDev)});
             }
             stats_.dirCount.fetch_add(1, std::memory_order_relaxed);
             threadResults_[threadIndex].push_back({name, dirPath,
@@ -316,11 +329,11 @@ void DirectoryScanner::scanDirectoryWithReaddir(const std::string& dirPath,
                 st.st_mtime, st.st_ino, static_cast<int32_t>(st.st_dev)});
         }
     }
-    closedir(dir);
+    directory.reset();
 
     if (!pendingDirs.empty()) {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        for (auto& work : pendingDirs) workQueue_.push(std::move(work));
+        for (auto work : pendingDirs) workQueue_.push({std::move(work.path),dev_t(work.devId)});
         queueCV_.notify_all();
     }
 }
@@ -339,6 +352,7 @@ void DirectoryScanner::scanDirectory(const std::string& dirPath, dev_t rootDev,
         return;
     }
 
+    ScanDescriptor descriptor{dirfd};
     struct attrlist attrList;
     memset(&attrList, 0, sizeof(attrList));
     attrList.bitmapcount = ATTR_BIT_MAP_COUNT;
@@ -353,7 +367,7 @@ void DirectoryScanner::scanDirectory(const std::string& dirPath, dev_t rootDev,
 
     // Collect subdirectories locally, then batch-push to work queue
     // to reduce queueMutex_ contention (one lock per batch, not per directory).
-    std::vector<WorkItem> pendingDirs;
+    DiskRecordStore pendingDirs;
     bool sawBulkEntries = false;
 
     for (;;) {
@@ -365,7 +379,7 @@ void DirectoryScanner::scanDirectory(const std::string& dirPath, dev_t rootDev,
             const int errorCode = errno;
             if (!sawBulkEntries && (errorCode == ENOTSUP || errorCode == EOPNOTSUPP ||
                                     errorCode == EINVAL || errorCode == ENOSYS)) {
-                close(dirfd);
+                descriptor.close();
                 scanDirectoryWithReaddir(dirPath, rootDev, threadIndex);
                 return;
             }
@@ -489,7 +503,7 @@ void DirectoryScanner::scanDirectory(const std::string& dirPath, dev_t rootDev,
                         tolower(name[nameLen-1]) == 'p');
 
                     if (!isAppBundle || config_.includeAppBundleContents) {
-                        pendingDirs.push_back({std::move(childPath), rootDev});
+                        pendingDirs.push_back({{},childPath,0,0,0,0,int32_t(rootDev)});
                     }
 
                     stats_.dirCount.fetch_add(1, std::memory_order_relaxed);
@@ -524,14 +538,14 @@ void DirectoryScanner::scanDirectory(const std::string& dirPath, dev_t rootDev,
         }
     }
 
-    close(dirfd);
+    descriptor.close();
 
     // Batch-push all discovered subdirectories in a single lock acquisition
     if (!pendingDirs.empty()) {
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
-            for (auto& dir : pendingDirs) {
-                workQueue_.push(std::move(dir));
+            for (auto dir : pendingDirs) {
+                workQueue_.push({std::move(dir.path),dev_t(dir.devId)});
             }
         }
         queueCV_.notify_all();

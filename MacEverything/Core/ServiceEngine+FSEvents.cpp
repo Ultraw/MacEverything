@@ -241,7 +241,8 @@ void ServiceEngine::applyDeferredVolumeWork(bool requireStartup) {
         DirectoryScanner scanner;
         scanner.scan(roots, scanConfigForRoots(roots));
         if (scanner.isComplete() && engine) {
-            publishScannedRecords(engine, scanner.takeResults(), nullptr, nullptr,
+            auto staged=scanner.takeStoredResults();
+            if(scanner.isComplete())publishScannedRecords(engine, std::move(staged), nullptr, nullptr,
                                   lifecycleGeneration_.load(std::memory_order_acquire));
         }
     }
@@ -256,7 +257,15 @@ void ServiceEngine::applyDeferredVolumeWork(bool requireStartup) {
             const uint64_t indexRevision = item.indexRevision;
             auto events = std::move(item.events);
             enqueueMutation(^{
-                this->applyOrDeferEvents(generation, indexRevision, events, nullptr, false);
+                // Decode only one bounded batch at a time, after leaving the
+                // deferred lifecycle queue. Captures share only the disk store.
+                for(size_t begin=0;begin<events->size();begin+=512) {
+                    std::vector<FileSystemWatcher::Event> batch;
+                    for(size_t i=begin;i<std::min(begin+512,events->size());++i) {
+                        auto row=(*events)[i];batch.push_back({std::move(row.path),uint32_t(row.size)});
+                    }
+                    this->applyOrDeferEvents(generation,indexRevision,std::move(batch),nullptr,false);
+                }
             });
         } else {
             rescanSubtreeNow(std::move(item.path), std::move(item.rescanCompletion));
@@ -341,10 +350,7 @@ void ServiceEngine::startMonitoringUnlocked(FSEventStreamEventId sinceEventId) {
         if (!mutationQueue_ || events.empty()) return;
         const uint64_t generation = lifecycleGeneration_.load(std::memory_order_acquire);
         const uint64_t indexRevision = indexRevision_.load(std::memory_order_acquire);
-        dispatch_async(mutationQueue_, ^{
-            this->applyOrDeferEvents(generation, indexRevision, events, nullptr,
-                                     /*allowWhileSyncing=*/false);
-        });
+        this->queueEventBatch(generation,indexRevision,std::move(events),nullptr,false);
     });
 
     isMonitoring_.store(started, std::memory_order_release);
@@ -636,18 +642,59 @@ void ServiceEngine::enqueueMutation(dispatch_block_t work) {
     dispatch_async(mutationQueue_, work);
 }
 
+void ServiceEngine::queueEventBatch(uint64_t generation,uint64_t revision,
+                                    std::vector<FileSystemWatcher::Event> events,
+                                    std::shared_ptr<SearchEngine> engine,bool replay) {
+    if(shuttingDown_.load(std::memory_order_acquire)||!mutationQueue_||events.empty())return;
+    bool start=false;
+    try { start=eventInbox_.push(generation,revision,reinterpret_cast<uintptr_t>(engine.get()),replay,events); }
+    catch(const std::exception& error) {
+        LOG_ERROR("ServiceEngine","Event staging failed; reconciling watched roots: "<<error.what());
+        if(!eventStorageRecovery_.exchange(true))dispatch_async(mutationQueue_, ^{
+            this->eventStorageRecovery_.store(false);
+            if(this->shuttingDown_.load())return;
+            for(const auto& root:this->effectiveScanRoots())this->rescanSubtree(root);
+        });
+        return;
+    }
+    if(!start)return;
+    dispatch_async(mutationQueue_, ^{
+        ScopedIndexBuildReclaim reclaim(true);
+        EventInbox::Batch batch;
+        while(this->eventInbox_.pop(batch)) {
+            if(this->shuttingDown_.load())continue;
+            auto current=this->safeEngine();
+            if(batch.engine && reinterpret_cast<uintptr_t>(current.get())!=batch.engine)continue;
+            this->applyOrDeferEvents(batch.generation,batch.revision,std::move(batch.events),
+                                     batch.engine?current:nullptr,batch.replay);
+        }
+    });
+}
+
 void ServiceEngine::deferVolumeEvents(uint64_t generation,
                                      uint64_t indexRevision,
                                      std::vector<FileSystemWatcher::Event> events) {
     if (events.empty()) return;
-    {
+    try {
         std::lock_guard<std::mutex> lock(deferredVolumeMutex_);
-        DeferredVolumeWork work;
-        work.kind = DeferredVolumeWork::Kind::Events;
-        work.generation = generation;
-        work.indexRevision = indexRevision;
-        work.events = std::move(events);
-        deferredVolumeWork_.push_back(std::move(work));
+        std::shared_ptr<DiskRecordStore> store;
+        if(!deferredVolumeWork_.empty()) {
+            auto& last=deferredVolumeWork_.back();
+            if(last.kind==DeferredVolumeWork::Kind::Events && last.generation==generation && last.indexRevision==indexRevision)store=last.events;
+        }
+        if(!store) {
+            DeferredVolumeWork work;work.kind=DeferredVolumeWork::Kind::Events;
+            work.generation=generation;work.indexRevision=indexRevision;
+            store=work.events=std::make_shared<DiskRecordStore>();
+            deferredVolumeWork_.push_back(std::move(work));
+        }
+        for(const auto& e:events)store->push_back({{},e.path,0,e.flags,0});
+        store->flush();
+    } catch(const std::exception& error) {
+        LOG_ERROR("ServiceEngine","Deferred event staging failed; reconciling watched roots: "<<error.what());
+        // The scan/sync owner will drain these reconciliation requests after
+        // it publishes. Existing staged events keep their generation stamps.
+        for(const auto& root:effectiveScanRoots())deferVolumeRescan(root,{});
     }
     if (!lifecycleBusy() && startupCompleted_.load(std::memory_order_acquire)) {
         applyDeferredVolumeWork();
@@ -890,7 +937,8 @@ void ServiceEngine::rescanSubtreeNow(const std::string& dir,
             notifyCompletion();
             return;
         }
-        auto freshRecords = scanner->takeResults();
+        auto freshRecords = scanner->takeStoredResults();
+        if(!scanner->isComplete()){notifyCompletion();return;}
         LOG_INFO("ServiceEngine", "rescanSubtree(" << dirCopy << "): scanned "
                  << freshRecords.size() << " records");
 
@@ -942,20 +990,21 @@ void ServiceEngine::rescanSubtreeNow(const std::string& dir,
                     contentPaths.flush();
                 }
 
-                if (ci) {
-                    auto mappingLease = ci->acquireFileIndexMappingLease();
-                    auto oldEntries = ci->removeByPathPrefix(dirCopy);
-                    if (cp) {
-                        for (const auto& [oldIndex, info] : oldEntries) {
-                            cp->walAppendRemove(oldIndex, info.fullPath);
-                        }
-                    }
+                // Keep the content mapping stable while changed/deleted IDs
+                // are invalidated. Unchanged records retain their content.
+                if(ci)ci->beginFileIndexRemap();
+                auto mappingGuard=std::unique_ptr<ContentIndex,void(*)(ContentIndex*)>(
+                    ci.get(),[](ContentIndex* content){content->endFileIndexRemap();});
+                auto invalidated=engine->reconcileStoredPrefix(dirCopy,freshRecords);
+                const uint32_t removed=static_cast<uint32_t>(invalidated.size());
+                freshRecords.clear();
+                if(ci)for(uint32_t oldIndex:invalidated) {
+                    ContentFileInfo info;
+                    if(!ci->getFileInfo(oldIndex,info))continue;
+                    ci->removeFile(oldIndex);
+                    if(cp)cp->walAppendRemove(oldIndex,info.fullPath);
                 }
-
-                uint32_t removed = engine->batchRescanPrefix(dirCopy, std::move(freshRecords));
-                // The rvalue-reference API consumes fields, not the vector's
-                // allocation. Release scanner records before optional compaction.
-                std::vector<FileRecord>().swap(freshRecords);
+                mappingGuard.reset();
 
                 uint32_t total = engine->recordCount();
                 uint32_t live  = engine->liveRecordCount();

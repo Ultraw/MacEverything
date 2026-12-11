@@ -1,5 +1,6 @@
 #pragma once
 #include "FileRecord.h"
+#include "DiskRecordStore.h"
 #include <vector>
 #include <queue>
 #include <unordered_set>
@@ -76,14 +77,23 @@ public:
     const Stats& getStats() const { return stats_; }
 
     // Move all per-thread results into a single flat vector. Call after scan completes.
-    std::vector<FileRecord> takeResults();
+    std::vector<FileRecord> takeResults(); // compatibility for small/test callers
+    DiskRecordStore takeStoredResults();
 
 private:
     struct WorkItem {
         std::string path;
         dev_t rootDev;
     };
-    std::queue<WorkItem> workQueue_;
+    class WorkQueue {
+        DiskRecordStore store_; size_t head_=0;
+    public:
+        bool empty()const{return head_==store_.size();}
+        void push(WorkItem item){store_.push_back({{},item.path,0,0,0,0,int32_t(item.rootDev)});}
+        WorkItem front()const{auto row=store_[head_];return {std::move(row.path),dev_t(row.devId)};}
+        void pop(){if(++head_==store_.size()){store_.clear();head_=0;}}
+    };
+    WorkQueue workQueue_;
     std::mutex queueMutex_;
     std::condition_variable queueCV_;
     std::atomic<int> activeTasks_{0};
@@ -97,7 +107,7 @@ private:
     std::mutex dedupMutex_;
     ScanConfig config_;
 
-    std::vector<std::vector<FileRecord>> threadResults_;
+    std::vector<DiskRecordStore> threadResults_;
     Stats stats_;
 
     void workerThread(int threadIndex);

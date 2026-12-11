@@ -54,6 +54,15 @@ class ReleaseVersionTests(unittest.TestCase):
         self.assertTrue(any("unsupported app version" in error
                             for error in VERSIONS.audit(self.root)))
 
+    def test_upstream_review_does_not_declare_a_fork_release(self):
+        version = ".".join(("1", "12", "06"))
+        directory = self.root / "docs/research"
+        directory.mkdir()
+        (directory / f"upstream-{version}-merge-review.md").write_text(f"Upstream v{version}")
+        self.assertEqual(VERSIONS.audit(self.root), [])
+        (self.root / "README.md").write_text(f"MacEverything v{version}")
+        self.assertTrue(any("unsupported app version" in error for error in VERSIONS.audit(self.root)))
+
     def test_missing_link_fails(self):
         (self.root / "README.md").write_text("[release](docs/missing.md)")
         self.assertTrue(any("missing local link" in error
