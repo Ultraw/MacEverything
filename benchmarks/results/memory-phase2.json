@@ -1,0 +1,1235 @@
+{
+  "date": "2026-12-11",
+  "baseline_commit": "54872c1",
+  "scope": "Offline search core only, same immutable v6 snapshot; excludes UI, content indexing, watchers and WAL replay; not whole-app idle acceptance. Sequential independent processes; 12 queries x 3 rounds, top 200; warm latency rounds 1 and 2. MiB = 1048576 bytes.",
+  "input_sha256": "168f2f33f5a36ce5e30e0e71a3167db560c414350c9d98b85af5003c3da102e0",
+  "summary": {
+    "phase1_control": {
+      "after_queries_footprint_MiB": 654.33,
+      "approx_heap_MiB": 739.523,
+      "warm_p50_ms": 8.12042,
+      "warm_p95_ms": 412.669,
+      "warm_max_ms": 455.099,
+      "matched_query_count": 36
+    },
+    "phase2_heap_control": {
+      "after_queries_footprint_MiB": 636.986,
+      "approx_heap_MiB": 677.073,
+      "warm_p50_ms": 9.535335,
+      "warm_p95_ms": 471.864,
+      "warm_max_ms": 510.539,
+      "matched_query_count": 36
+    },
+    "phase2_disk_run1": {
+      "after_queries_footprint_MiB": 260.017,
+      "approx_heap_MiB": 218.141,
+      "warm_p50_ms": 8.52873,
+      "warm_p95_ms": 418.459,
+      "warm_max_ms": 567.083,
+      "matched_query_count": 36
+    },
+    "phase2_disk_run2": {
+      "after_queries_footprint_MiB": 429.83,
+      "approx_heap_MiB": 218.141,
+      "warm_p50_ms": 9.004645,
+      "warm_p95_ms": 431.698,
+      "warm_max_ms": 461.119,
+      "matched_query_count": 36
+    }
+  },
+  "runs": {
+    "phase1_control": [
+      {
+        "phase": "loaded",
+        "ms": 3131.59,
+        "footprint_MiB": 186.673,
+        "rss_MiB": 367.25,
+        "peak_rss_MiB": 367.25,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 159.92,
+        "mapped_strings_MiB": 163.315
+      },
+      {
+        "phase": "indexed",
+        "ms": 7991.61,
+        "footprint_MiB": 700.392,
+        "rss_MiB": 959.031,
+        "peak_rss_MiB": 976.328,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 739.523,
+        "mapped_strings_MiB": 163.315
+      },
+      {
+        "query": 0,
+        "round": 0,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 16.5093
+      },
+      {
+        "query": 1,
+        "round": 0,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 19.3455
+      },
+      {
+        "query": 2,
+        "round": 0,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.14833
+      },
+      {
+        "query": 3,
+        "round": 0,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.873875
+      },
+      {
+        "query": 4,
+        "round": 0,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 405.014
+      },
+      {
+        "query": 5,
+        "round": 0,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 12.0403
+      },
+      {
+        "query": 6,
+        "round": 0,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 8.66721
+      },
+      {
+        "query": 7,
+        "round": 0,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 444.875
+      },
+      {
+        "query": 8,
+        "round": 0,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.712334
+      },
+      {
+        "query": 9,
+        "round": 0,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 10.133
+      },
+      {
+        "query": 10,
+        "round": 0,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 2.49783
+      },
+      {
+        "query": 11,
+        "round": 0,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.396875
+      },
+      {
+        "query": 0,
+        "round": 1,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 13.409
+      },
+      {
+        "query": 1,
+        "round": 1,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 22.3169
+      },
+      {
+        "query": 2,
+        "round": 1,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.16338
+      },
+      {
+        "query": 3,
+        "round": 1,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.444542
+      },
+      {
+        "query": 4,
+        "round": 1,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 455.099
+      },
+      {
+        "query": 5,
+        "round": 1,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 11.6399
+      },
+      {
+        "query": 6,
+        "round": 1,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.21225
+      },
+      {
+        "query": 7,
+        "round": 1,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 399.478
+      },
+      {
+        "query": 8,
+        "round": 1,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.521375
+      },
+      {
+        "query": 9,
+        "round": 1,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 8.30921
+      },
+      {
+        "query": 10,
+        "round": 1,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 2.8715
+      },
+      {
+        "query": 11,
+        "round": 1,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.29325
+      },
+      {
+        "query": 0,
+        "round": 2,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 12.1423
+      },
+      {
+        "query": 1,
+        "round": 2,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 19.2112
+      },
+      {
+        "query": 2,
+        "round": 2,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.15508
+      },
+      {
+        "query": 3,
+        "round": 2,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.469292
+      },
+      {
+        "query": 4,
+        "round": 2,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 412.669
+      },
+      {
+        "query": 5,
+        "round": 2,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 11.7212
+      },
+      {
+        "query": 6,
+        "round": 2,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 7.898
+      },
+      {
+        "query": 7,
+        "round": 2,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 415.319
+      },
+      {
+        "query": 8,
+        "round": 2,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.479333
+      },
+      {
+        "query": 9,
+        "round": 2,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 7.93163
+      },
+      {
+        "query": 10,
+        "round": 2,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 2.43229
+      },
+      {
+        "query": 11,
+        "round": 2,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.262458
+      },
+      {
+        "phase": "after_queries",
+        "ms": 0,
+        "footprint_MiB": 654.33,
+        "rss_MiB": 927.688,
+        "peak_rss_MiB": 976.328,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 739.523,
+        "mapped_strings_MiB": 163.315
+      }
+    ],
+    "phase2_heap_control": [
+      {
+        "phase": "loaded",
+        "ms": 2007.74,
+        "footprint_MiB": 186.438,
+        "rss_MiB": 379.562,
+        "peak_rss_MiB": 379.562,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 159.92,
+        "mapped_strings_MiB": 163.315,
+        "mapped_postings_MiB": 0,
+        "pinyin_strings_heap_MiB": 0,
+        "path_hash_heap_MiB": 42.6379,
+        "directory_lookups_heap_MiB": 41.3765,
+        "name_postings_heap_MiB": 0
+      },
+      {
+        "phase": "indexed",
+        "ms": 6707.04,
+        "footprint_MiB": 743.392,
+        "rss_MiB": 898.906,
+        "peak_rss_MiB": 1005.83,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 677.073,
+        "mapped_strings_MiB": 163.315,
+        "mapped_postings_MiB": 0,
+        "pinyin_strings_heap_MiB": 13.3071,
+        "path_hash_heap_MiB": 42.6379,
+        "directory_lookups_heap_MiB": 41.3765,
+        "name_postings_heap_MiB": 393.158
+      },
+      {
+        "query": 0,
+        "round": 0,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 12.639
+      },
+      {
+        "query": 1,
+        "round": 0,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 20.0467
+      },
+      {
+        "query": 2,
+        "round": 0,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.21204
+      },
+      {
+        "query": 3,
+        "round": 0,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.938416
+      },
+      {
+        "query": 4,
+        "round": 0,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 419.335
+      },
+      {
+        "query": 5,
+        "round": 0,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 11.2959
+      },
+      {
+        "query": 6,
+        "round": 0,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 8.98125
+      },
+      {
+        "query": 7,
+        "round": 0,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 453.288
+      },
+      {
+        "query": 8,
+        "round": 0,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.534041
+      },
+      {
+        "query": 9,
+        "round": 0,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.28529
+      },
+      {
+        "query": 10,
+        "round": 0,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 2.68117
+      },
+      {
+        "query": 11,
+        "round": 0,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.356542
+      },
+      {
+        "query": 0,
+        "round": 1,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 13.9271
+      },
+      {
+        "query": 1,
+        "round": 1,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 22.7599
+      },
+      {
+        "query": 2,
+        "round": 1,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.32471
+      },
+      {
+        "query": 3,
+        "round": 1,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.502959
+      },
+      {
+        "query": 4,
+        "round": 1,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 510.539
+      },
+      {
+        "query": 5,
+        "round": 1,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 13.328
+      },
+      {
+        "query": 6,
+        "round": 1,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 8.65638
+      },
+      {
+        "query": 7,
+        "round": 1,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 424.436
+      },
+      {
+        "query": 8,
+        "round": 1,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.772417
+      },
+      {
+        "query": 9,
+        "round": 1,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.93988
+      },
+      {
+        "query": 10,
+        "round": 1,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 3.11183
+      },
+      {
+        "query": 11,
+        "round": 1,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.327792
+      },
+      {
+        "query": 0,
+        "round": 2,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 14.6143
+      },
+      {
+        "query": 1,
+        "round": 2,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 23.2659
+      },
+      {
+        "query": 2,
+        "round": 2,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.37496
+      },
+      {
+        "query": 3,
+        "round": 2,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.577083
+      },
+      {
+        "query": 4,
+        "round": 2,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 497.875
+      },
+      {
+        "query": 5,
+        "round": 2,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 12.815
+      },
+      {
+        "query": 6,
+        "round": 2,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 10.3044
+      },
+      {
+        "query": 7,
+        "round": 2,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 471.864
+      },
+      {
+        "query": 8,
+        "round": 2,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.5465
+      },
+      {
+        "query": 9,
+        "round": 2,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.13079
+      },
+      {
+        "query": 10,
+        "round": 2,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 3.0865
+      },
+      {
+        "query": 11,
+        "round": 2,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.343917
+      },
+      {
+        "phase": "after_queries",
+        "ms": 0,
+        "footprint_MiB": 636.986,
+        "rss_MiB": 682.078,
+        "peak_rss_MiB": 1005.83,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 677.073,
+        "mapped_strings_MiB": 163.315,
+        "mapped_postings_MiB": 0,
+        "pinyin_strings_heap_MiB": 13.3071,
+        "path_hash_heap_MiB": 42.6379,
+        "directory_lookups_heap_MiB": 41.3765,
+        "name_postings_heap_MiB": 393.158
+      }
+    ],
+    "phase2_disk_run1": [
+      {
+        "phase": "loaded",
+        "ms": 2493.49,
+        "footprint_MiB": 186.298,
+        "rss_MiB": 379.438,
+        "peak_rss_MiB": 379.438,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 159.92,
+        "mapped_strings_MiB": 163.315,
+        "mapped_postings_MiB": 0,
+        "pinyin_strings_heap_MiB": 0,
+        "path_hash_heap_MiB": 42.6379,
+        "directory_lookups_heap_MiB": 41.3765,
+        "name_postings_heap_MiB": 0
+      },
+      {
+        "phase": "indexed",
+        "ms": 9988.44,
+        "footprint_MiB": 480.47,
+        "rss_MiB": 1122.92,
+        "peak_rss_MiB": 1122.92,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 218.141,
+        "mapped_strings_MiB": 163.315,
+        "mapped_postings_MiB": 102.377,
+        "pinyin_strings_heap_MiB": 13.3071,
+        "path_hash_heap_MiB": 42.6379,
+        "directory_lookups_heap_MiB": 41.3765,
+        "name_postings_heap_MiB": 3.72356
+      },
+      {
+        "query": 0,
+        "round": 0,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 14.5344
+      },
+      {
+        "query": 1,
+        "round": 0,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 20.937
+      },
+      {
+        "query": 2,
+        "round": 0,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.32812
+      },
+      {
+        "query": 3,
+        "round": 0,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.856458
+      },
+      {
+        "query": 4,
+        "round": 0,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 436.865
+      },
+      {
+        "query": 5,
+        "round": 0,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 13.1264
+      },
+      {
+        "query": 6,
+        "round": 0,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 11.1293
+      },
+      {
+        "query": 7,
+        "round": 0,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 400.91
+      },
+      {
+        "query": 8,
+        "round": 0,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.663083
+      },
+      {
+        "query": 9,
+        "round": 0,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.35862
+      },
+      {
+        "query": 10,
+        "round": 0,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 2.51971
+      },
+      {
+        "query": 11,
+        "round": 0,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.341375
+      },
+      {
+        "query": 0,
+        "round": 1,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 12.7367
+      },
+      {
+        "query": 1,
+        "round": 1,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 22.2357
+      },
+      {
+        "query": 2,
+        "round": 1,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.19683
+      },
+      {
+        "query": 3,
+        "round": 1,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.555583
+      },
+      {
+        "query": 4,
+        "round": 1,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 418.459
+      },
+      {
+        "query": 5,
+        "round": 1,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 12.7695
+      },
+      {
+        "query": 6,
+        "round": 1,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 8.41492
+      },
+      {
+        "query": 7,
+        "round": 1,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 404.491
+      },
+      {
+        "query": 8,
+        "round": 1,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.590834
+      },
+      {
+        "query": 9,
+        "round": 1,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 8.22537
+      },
+      {
+        "query": 10,
+        "round": 1,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 2.05042
+      },
+      {
+        "query": 11,
+        "round": 1,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.324375
+      },
+      {
+        "query": 0,
+        "round": 2,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 12.4291
+      },
+      {
+        "query": 1,
+        "round": 2,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 19.558
+      },
+      {
+        "query": 2,
+        "round": 2,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.23521
+      },
+      {
+        "query": 3,
+        "round": 2,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.670333
+      },
+      {
+        "query": 4,
+        "round": 2,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 493.624
+      },
+      {
+        "query": 5,
+        "round": 2,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 14.3068
+      },
+      {
+        "query": 6,
+        "round": 2,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 10.099
+      },
+      {
+        "query": 7,
+        "round": 2,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 567.083
+      },
+      {
+        "query": 8,
+        "round": 2,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.769
+      },
+      {
+        "query": 9,
+        "round": 2,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 8.64254
+      },
+      {
+        "query": 10,
+        "round": 2,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 2.82225
+      },
+      {
+        "query": 11,
+        "round": 2,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.355917
+      },
+      {
+        "phase": "after_queries",
+        "ms": 0,
+        "footprint_MiB": 260.017,
+        "rss_MiB": 756.219,
+        "peak_rss_MiB": 1127.91,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 218.141,
+        "mapped_strings_MiB": 163.315,
+        "mapped_postings_MiB": 102.377,
+        "pinyin_strings_heap_MiB": 13.3071,
+        "path_hash_heap_MiB": 42.6379,
+        "directory_lookups_heap_MiB": 41.3765,
+        "name_postings_heap_MiB": 3.72356
+      }
+    ],
+    "phase2_disk_run2": [
+      {
+        "phase": "loaded",
+        "ms": 2161.41,
+        "footprint_MiB": 186.313,
+        "rss_MiB": 379.453,
+        "peak_rss_MiB": 379.453,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 159.92,
+        "mapped_strings_MiB": 163.315,
+        "mapped_postings_MiB": 0,
+        "pinyin_strings_heap_MiB": 0,
+        "path_hash_heap_MiB": 42.6379,
+        "directory_lookups_heap_MiB": 41.3765,
+        "name_postings_heap_MiB": 0
+      },
+      {
+        "phase": "indexed",
+        "ms": 7740.02,
+        "footprint_MiB": 484.408,
+        "rss_MiB": 807.562,
+        "peak_rss_MiB": 853.562,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 218.141,
+        "mapped_strings_MiB": 163.315,
+        "mapped_postings_MiB": 102.377,
+        "pinyin_strings_heap_MiB": 13.3071,
+        "path_hash_heap_MiB": 42.6379,
+        "directory_lookups_heap_MiB": 41.3765,
+        "name_postings_heap_MiB": 3.72356
+      },
+      {
+        "query": 0,
+        "round": 0,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 14.7405
+      },
+      {
+        "query": 1,
+        "round": 0,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 20.1677
+      },
+      {
+        "query": 2,
+        "round": 0,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.18437
+      },
+      {
+        "query": 3,
+        "round": 0,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 1.73029
+      },
+      {
+        "query": 4,
+        "round": 0,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 345.805
+      },
+      {
+        "query": 5,
+        "round": 0,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 11.9068
+      },
+      {
+        "query": 6,
+        "round": 0,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 8.31975
+      },
+      {
+        "query": 7,
+        "round": 0,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 340.304
+      },
+      {
+        "query": 8,
+        "round": 0,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.629041
+      },
+      {
+        "query": 9,
+        "round": 0,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 10.0171
+      },
+      {
+        "query": 10,
+        "round": 0,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 2.86587
+      },
+      {
+        "query": 11,
+        "round": 0,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.461208
+      },
+      {
+        "query": 0,
+        "round": 1,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 14.2559
+      },
+      {
+        "query": 1,
+        "round": 1,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 22.6971
+      },
+      {
+        "query": 2,
+        "round": 1,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.35742
+      },
+      {
+        "query": 3,
+        "round": 1,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.685375
+      },
+      {
+        "query": 4,
+        "round": 1,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 461.119
+      },
+      {
+        "query": 5,
+        "round": 1,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 10.6647
+      },
+      {
+        "query": 6,
+        "round": 1,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 8.20846
+      },
+      {
+        "query": 7,
+        "round": 1,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 431.698
+      },
+      {
+        "query": 8,
+        "round": 1,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 3.39179
+      },
+      {
+        "query": 9,
+        "round": 1,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.25192
+      },
+      {
+        "query": 10,
+        "round": 1,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 1.85171
+      },
+      {
+        "query": 11,
+        "round": 1,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.383208
+      },
+      {
+        "query": 0,
+        "round": 2,
+        "count": 200,
+        "digest": "1324427176707553333",
+        "ms": 13.9452
+      },
+      {
+        "query": 1,
+        "round": 2,
+        "count": 200,
+        "digest": "3358871740815571763",
+        "ms": 22.6376
+      },
+      {
+        "query": 2,
+        "round": 2,
+        "count": 200,
+        "digest": "12525092024669226972",
+        "ms": 1.32679
+      },
+      {
+        "query": 3,
+        "round": 2,
+        "count": 200,
+        "digest": "1991940707302424160",
+        "ms": 0.599667
+      },
+      {
+        "query": 4,
+        "round": 2,
+        "count": 200,
+        "digest": "12102910010871023501",
+        "ms": 452.982
+      },
+      {
+        "query": 5,
+        "round": 2,
+        "count": 200,
+        "digest": "3646189879106809890",
+        "ms": 11.9709
+      },
+      {
+        "query": 6,
+        "round": 2,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 9.27854
+      },
+      {
+        "query": 7,
+        "round": 2,
+        "count": 119,
+        "digest": "17103213128276626277",
+        "ms": 401.447
+      },
+      {
+        "query": 8,
+        "round": 2,
+        "count": 200,
+        "digest": "16587324222625898845",
+        "ms": 0.695959
+      },
+      {
+        "query": 9,
+        "round": 2,
+        "count": 200,
+        "digest": "11404968625038037743",
+        "ms": 8.75737
+      },
+      {
+        "query": 10,
+        "round": 2,
+        "count": 200,
+        "digest": "14630388074250157903",
+        "ms": 2.80767
+      },
+      {
+        "query": 11,
+        "round": 2,
+        "count": 54,
+        "digest": "7860421159972465278",
+        "ms": 0.344917
+      },
+      {
+        "phase": "after_queries",
+        "ms": 0,
+        "footprint_MiB": 429.83,
+        "rss_MiB": 837.547,
+        "peak_rss_MiB": 853.562,
+        "records": 1604926,
+        "live": 1593480,
+        "approx_heap_MiB": 218.141,
+        "mapped_strings_MiB": 163.315,
+        "mapped_postings_MiB": 102.377,
+        "pinyin_strings_heap_MiB": 13.3071,
+        "path_hash_heap_MiB": 42.6379,
+        "directory_lookups_heap_MiB": 41.3765,
+        "name_postings_heap_MiB": 3.72356
+      }
+    ]
+  }
+}

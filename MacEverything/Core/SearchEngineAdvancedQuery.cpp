@@ -979,7 +979,7 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
         auto cjkBigrams = extractCJKBigrams(trigramKey.data(), static_cast<uint16_t>(trigramKey.size()));
         if (!cjkBigrams.empty()) {
             // Intersect CJK bigram posting lists
-            std::vector<const std::vector<uint32_t>*> postings;
+            std::vector<const PostingList*> postings;
             bool cjkAllFound = true;
             for (uint64_t bg : cjkBigrams) {
                 auto it = cjkBigramIndex_.find(bg);
@@ -989,7 +989,7 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
             if (cjkAllFound && !postings.empty()) {
                 std::sort(postings.begin(), postings.end(),
                     [](const auto* a, const auto* b) { return a->size() < b->size(); });
-                std::vector<uint32_t> cjkCands(postings[0]->begin(), postings[0]->end());
+                std::vector<uint32_t> cjkCands = postings[0]->toVector();
                 for (size_t i = 1; i < postings.size() && !cjkCands.empty(); i++) {
                     cjkCands = me::intersectSortedPostingLists(cjkCands, *postings[i]);
                 }

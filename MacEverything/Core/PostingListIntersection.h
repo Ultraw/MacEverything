@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include "PostingList.h"
 
 namespace me {
 
@@ -76,6 +77,23 @@ inline std::vector<uint32_t> intersectSortedPostingLists(
     const std::vector<uint32_t>& right) {
     std::vector<uint32_t> output;
     intersectSortedPostingLists(left, right, output);
+    return output;
+}
+
+inline std::vector<uint32_t> intersectSortedPostingLists(
+    const std::vector<uint32_t>& left, const PostingList& right) {
+    if (const auto* owned = right.ownedValues()) return intersectSortedPostingLists(left, *owned);
+    std::vector<uint32_t> output;
+    output.reserve(std::min(left.size(), right.size()));
+    auto it = right.begin();
+    const auto end = right.end();
+    const bool skewed = !left.empty() && right.size() / left.size() >= 32;
+    for (uint32_t value : left) {
+        if (skewed) it.advanceTo(value);
+        else while (it != end && *it < value) ++it;
+        if (it == end) break;
+        if (*it == value) output.push_back(value);
+    }
     return output;
 }
 

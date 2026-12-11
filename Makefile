@@ -178,5 +178,5 @@ test-swift-file-operations:
 # Read-only comparison of a caller-supplied immutable v6 snapshot.
 build/benchmark-index-memory: benchmarks/bench_index_memory.cpp $(CORE_SRCS) $(CORE_HEADERS) Makefile $(RE2_PREFIX)/lib/libre2_bundle.a
 	mkdir -p build
-	$(CXX) $(CXXFLAGS) -DMAPPED_STRINGS $(RE2_CFLAGS) $(FRAMEWORKS) $(RE2_LDFLAGS) \
+	$(CXX) $(CXXFLAGS) -DMAPPED_STRINGS -DDISK_POSTINGS $(RE2_CFLAGS) $(FRAMEWORKS) $(RE2_LDFLAGS) \
 		-IMacEverything/Core benchmarks/bench_index_memory.cpp $(CORE_SRCS) -o $@

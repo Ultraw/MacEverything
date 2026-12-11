@@ -107,6 +107,10 @@ SearchEngine::MemoryBreakdown SearchEngine::memoryBreakdown() const {
     m.pathLookupApproxBytes = stringMapBytes(pathLookup_);
     m.lowerPathLookupEntries = lowerPathLookup_.size();
     m.lowerPathLookupApproxBytes = stringMapBytes(lowerPathLookup_);
+    for (const auto* index : {&nameTrigramIndex_, &pinyinInitialsTrigramIndex_, &pathTrigramIndex_}) {
+        for (const auto& [_, list] : *index) m.mappedPostingBytes += list.mappedBytes();
+    }
+    for (const auto& [_, list] : cjkBigramIndex_) m.mappedPostingBytes += list.mappedBytes();
     m.nameTrigramEntries = nameTrigramIndex_.size();
     m.nameTrigramApproxBytes = trigramMapBytes(nameTrigramIndex_);
     m.nameTrigramPostingBytes = postingBytes(nameTrigramIndex_);
@@ -126,7 +130,7 @@ SearchEngine::MemoryBreakdown SearchEngine::memoryBreakdown() const {
     m.cjkBigramEntries = cjkBigramIndex_.size();
     m.cjkBigramApproxBytes = cjkBigramIndex_.bucket_count() * sizeof(void*);
     for (const auto& [_, list] : cjkBigramIndex_) {
-        m.cjkBigramApproxBytes += sizeof(uint32_t) + sizeof(list) + sizeof(void*);
+        m.cjkBigramApproxBytes += sizeof(uint64_t) + sizeof(list) + sizeof(void*);
     }
     m.cjkBigramPostingBytes = postingBytes(cjkBigramIndex_);
 
@@ -388,7 +392,7 @@ void SearchEngine::loadRecords(std::vector<FileRecord>&& records) {
     }
     // Build extension index for fast ext: filter queries
     buildExtensionIndex();
-    cjkBigramIndex_ = buildCJKBigramIndexFromData(types_, namePool_);
+    cjkBigramIndex_ = buildCJKBigramIndexFromData(types_, namePool_, options_.enableDiskBackedPostings);
     rebuildRecentCache();
 
     liveCount_.store(actualLive, std::memory_order_relaxed);
@@ -525,7 +529,7 @@ void SearchEngine::loadRecordsV5(std::vector<FileRecord>&& records,
         pathIdxToRecords_.clear();
     }
     buildExtensionIndex();
-    cjkBigramIndex_ = buildCJKBigramIndexFromData(types_, namePool_);
+    cjkBigramIndex_ = buildCJKBigramIndexFromData(types_, namePool_, options_.enableDiskBackedPostings);
     rebuildRecentCache();
 
     liveCount_.store(actualLive, std::memory_order_relaxed);
@@ -1050,19 +1054,19 @@ std::unordered_map<uint32_t, uint32_t> SearchEngine::compactRecords() {
     uint32_t cdLiveCount = static_cast<uint32_t>(cdTypes.size());
 
     // Build trigram index, path trigram index, extension index, and recent cache outside any lock
-    auto cdTrigramIndex = buildTrigramIndexFromData(cdTypes, cdNamePool);
-    std::unordered_map<Trigram, std::vector<uint32_t>> cdPinyinInitialsTrigramIndex;
+    auto cdTrigramIndex = buildTrigramIndexFromData(cdTypes, cdNamePool, options_.enableDiskBackedPostings);
+    std::unordered_map<Trigram, PostingList> cdPinyinInitialsTrigramIndex;
     if (options_.enablePinyinInitials) {
-        cdPinyinInitialsTrigramIndex = buildTrigramIndexFromData(cdTypes, cdPinyinInitialsPool);
+        cdPinyinInitialsTrigramIndex = buildTrigramIndexFromData(cdTypes, cdPinyinInitialsPool, options_.enableDiskBackedPostings);
     }
-    std::unordered_map<Trigram, std::vector<uint32_t>> cdPathTrigramIndex;
+    std::unordered_map<Trigram, PostingList> cdPathTrigramIndex;
     std::vector<std::vector<uint32_t>> cdPathIdxToRecords;
     if (options_.enablePathTrigramIndex) {
-        cdPathTrigramIndex = buildPathTrigramIndexFromData(cdPathPool);
+        cdPathTrigramIndex = buildPathTrigramIndexFromData(cdPathPool, options_.enableDiskBackedPostings);
         cdPathIdxToRecords = buildPathIdxToRecordsFromData(cdTypes, cdPathIndices, cdPathPool.entryCount());
     }
     auto cdExtensionIndex = buildExtensionIndexFromData(cdTypes, cdNamePool);
-    auto cdCJKBigramIndex = buildCJKBigramIndexFromData(cdTypes, cdNamePool);
+    auto cdCJKBigramIndex = buildCJKBigramIndexFromData(cdTypes, cdNamePool, options_.enableDiskBackedPostings);
     auto cdRecentCache = buildRecentCacheFromData(cdTypes, cdModTimes, kRecentCacheSize);
 
     LOG_INFO("SearchEngine", "COW compaction Phase 3: swapping data, compacted "

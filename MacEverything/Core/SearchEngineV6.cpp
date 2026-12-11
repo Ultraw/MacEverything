@@ -184,22 +184,22 @@ void SearchEngine::completePhase2() {
     }
 
     // Build all indices without holding any lock (~3s)
-    auto trigramIndex = buildTrigramIndexFromData(snapTypes, snapNamePool);
+    auto trigramIndex = buildTrigramIndexFromData(snapTypes, snapNamePool, options_.enableDiskBackedPostings);
     StringPool pinyinInitialsPool;
-    std::unordered_map<Trigram, std::vector<uint32_t>> pinyinInitialsTrigramIndex;
+    std::unordered_map<Trigram, PostingList> pinyinInitialsTrigramIndex;
     if (options_.enablePinyinInitials) {
         pinyinInitialsPool = buildPinyinInitialsPoolFromData(snapOrigNamePool);
-        pinyinInitialsTrigramIndex = buildTrigramIndexFromData(snapTypes, pinyinInitialsPool);
+        pinyinInitialsTrigramIndex = buildTrigramIndexFromData(snapTypes, pinyinInitialsPool, options_.enableDiskBackedPostings);
     }
-    std::unordered_map<Trigram, std::vector<uint32_t>> pathTrigramIndex;
+    std::unordered_map<Trigram, PostingList> pathTrigramIndex;
     std::vector<std::vector<uint32_t>> pathIdxToRecords;
     if (options_.enablePathTrigramIndex) {
-        pathTrigramIndex = buildPathTrigramIndexFromData(snapPathPool);
+        pathTrigramIndex = buildPathTrigramIndexFromData(snapPathPool, options_.enableDiskBackedPostings);
         pathIdxToRecords = buildPathIdxToRecordsFromData(snapTypes, snapPathIndices, snapPathPoolSize);
     }
     auto recentCache = buildRecentCacheFromData(snapTypes, snapModTimes, kRecentCacheSize);
     auto extensionIndex = buildExtensionIndexFromData(snapTypes, snapNamePool);
-    auto cjkBigramIndex = buildCJKBigramIndexFromData(snapTypes, snapNamePool);
+    auto cjkBigramIndex = buildCJKBigramIndexFromData(snapTypes, snapNamePool, options_.enableDiskBackedPostings);
 
     LOG_INFO("SearchEngine", "Phase 2: indices built, swapping under lock...");
 

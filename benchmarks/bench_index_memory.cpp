@@ -33,20 +33,31 @@ static bool report(const char* phase, SearchEngine& engine, double ms) {
 #ifdef MAPPED_STRINGS
     std::cout << ",\"mapped_strings_MiB\":" << memory.mappedStringBytes / mib;
 #endif
+#ifdef DISK_POSTINGS
+    std::cout << ",\"mapped_postings_MiB\":" << memory.mappedPostingBytes / mib
+              << ",\"pinyin_strings_heap_MiB\":" << memory.pinyinInitialsPoolBytes / mib
+              << ",\"path_hash_heap_MiB\":" << memory.pathIndexApproxBytes / mib
+              << ",\"directory_lookups_heap_MiB\":" << (memory.pathLookupApproxBytes + memory.lowerPathLookupApproxBytes) / mib
+              << ",\"name_postings_heap_MiB\":" << memory.nameTrigramPostingBytes / mib;
+#endif
     std::cout << "}" << std::endl;
     return true;
 }
 
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 3 || (argc == 3 && std::string(argv[2]) != "copy")) {
-        std::cerr << "Usage: benchmark-index-memory <immutable-index.v6> [copy]\n";
+    if (argc < 2 || argc > 3 || (argc == 3 && std::string(argv[2]) != "copy" && std::string(argv[2]) != "heap")) {
+        std::cerr << "Usage: benchmark-index-memory <immutable-index.v6> [copy|heap]\n";
         return 2;
     }
-    SearchEngine engine;
+    SearchEngineOptions options;
+#ifdef DISK_POSTINGS
+    options.enableDiskBackedPostings = argc != 3 || std::string(argv[2]) != "heap";
+#endif
+    SearchEngine engine(options);
     FlatIndexWriter reader(argv[1]);
     auto start = BenchClock::now();
 #ifdef MAPPED_STRINGS
-    const bool loaded = reader.load(engine, nullptr, argc == 2);
+    const bool loaded = reader.load(engine, nullptr, argc != 3 || std::string(argv[2]) != "copy");
 #else
     const bool loaded = reader.load(engine, nullptr);
 #endif
