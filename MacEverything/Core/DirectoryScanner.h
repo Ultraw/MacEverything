@@ -1,9 +1,9 @@
 #pragma once
 #include "FileRecord.h"
 #include "DiskRecordStore.h"
+#include "DiskHashMap.h"
 #include <vector>
-#include <queue>
-#include <unordered_set>
+#include <unordered_map>
 #include <mutex>
 #include <condition_variable>
 #include <thread>
@@ -29,22 +29,6 @@ struct ScanConfig {
     /// When null, classification uses the process-wide store. ServiceEngine
     /// passes its own store so two caches cannot overwrite each other.
     PathUtils::VolumeKindStore* volumeKinds = nullptr;
-};
-
-struct InodeKey {
-    dev_t dev;
-    uint64_t ino;
-    bool operator==(const InodeKey& other) const {
-        return dev == other.dev && ino == other.ino;
-    }
-};
-
-struct InodeKeyHash {
-    size_t operator()(const InodeKey& k) const {
-        size_t h1 = std::hash<int32_t>{}(k.dev);
-        size_t h2 = std::hash<uint64_t>{}(k.ino);
-        return h1 ^ (h2 * 0x9e3779b97f4a7c15ULL + 0x9e3779b9 + (h1 << 6) + (h1 >> 2));
-    }
 };
 
 class DirectoryScanner {
@@ -111,7 +95,8 @@ private:
     std::atomic<uint32_t> deferredVolumeCount_{0};
     std::atomic<uint32_t> reachableRootCount_{0};
 
-    std::unordered_set<InodeKey, InodeKeyHash> visitedDirs_;
+    // Separate inode namespaces by device. Large per-volume sets use file-backed storage.
+    std::unordered_map<dev_t, DiskHashMap<uint64_t, bool>> visitedDirs_;
     std::mutex dedupMutex_;
     ScanConfig config_;
 

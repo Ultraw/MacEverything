@@ -43,6 +43,7 @@ void SearchEngine::loadRecordsV6(StringPool&& origNamePool,
     modTimes_ = std::move(modTimes);
     inodes_ = std::move(inodes);
     devIds_ = std::move(devIds);
+    rebuildFilenameScopeUnlocked();
 
     // Rebuild pathLookup_ and lowerPathLookup_ from pathPool_ entries
     pathLookup_.clear();

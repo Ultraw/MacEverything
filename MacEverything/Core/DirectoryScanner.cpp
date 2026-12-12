@@ -14,8 +14,9 @@
 #include <dirent.h>
 #include <fnmatch.h>
 #include <algorithm>
+#include <array>
 
-static constexpr size_t ATTR_BUF_SIZE = 1 * 1024 * 1024; // 1 MB per-thread buffer
+static constexpr size_t ATTR_BUF_SIZE = 64 * 1024;
 
 namespace {
 struct ScanDescriptor {
@@ -111,14 +112,12 @@ void DirectoryScanner::scan(const std::vector<std::string>& rootPaths, const Sca
         << (hasNetworkRoot ? ", network volume" : "") << ")");
 
     threadResults_.resize(numThreads);
-    for (auto& v : threadResults_) {
-        v.reserve(50000);
-    }
 
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
         const auto optionalRoots = normalizedRootPaths(config_.optionalRoots);
         for (const auto& rootPath : roots) {
+            if (cancelled_.load(std::memory_order_relaxed)) break;
             struct stat rootStat;
             const int statError = stat(rootPath.c_str(), &rootStat) == 0 ? 0 : errno;
             PathUtils::VolumeKindStore& volumeKinds = config_.volumeKinds
@@ -165,6 +164,7 @@ void DirectoryScanner::scan(const std::vector<std::string>& rootPaths, const Sca
     for (auto& t : threads) {
         t.join();
     }
+    visitedDirs_.clear();
 }
 
 DiskRecordStore DirectoryScanner::takeStoredResults() {
@@ -187,7 +187,8 @@ std::vector<FileRecord> DirectoryScanner::takeResults() {
 }
 
 void DirectoryScanner::workerThread(int threadIndex) {
-    auto buffer = std::make_unique<char[]>(ATTR_BUF_SIZE);
+    // getattrlistbulk initializes the returned records. Keep scratch space on the worker stack.
+    alignas(uint64_t) std::array<char, ATTR_BUF_SIZE> buffer;
 
     for (;;) {
         WorkItem work;
@@ -224,7 +225,7 @@ void DirectoryScanner::workerThread(int threadIndex) {
             activeTasks_.fetch_add(1, std::memory_order_acq_rel);
         }
 
-        try { scanDirectory(work.path, work.rootDev, buffer.get(), threadIndex); }
+        try { scanDirectory(work.path, work.rootDev, buffer.data(), threadIndex); }
         catch (const std::exception& error) {
             LOG_ERROR("Scanner", "Scan staging failed: " << error.what());
             rootFailureCount_.fetch_add(1); cancel();
@@ -534,9 +535,15 @@ void DirectoryScanner::scanDirectory(const std::string& dirPath, dev_t rootDev,
 }
 
 bool DirectoryScanner::tryVisitDirectory(dev_t dev, uint64_t ino) {
-    InodeKey key{dev, ino};
     std::lock_guard<std::mutex> lock(dedupMutex_);
-    return visitedDirs_.insert(key).second;
+    auto& inodes = visitedDirs_[dev];
+    bool& visited = inodes[ino];
+    if (inodes.heapBytes() > DiskVector<uint64_t>::kHeapLimit) {
+        LOG_ERROR("Scanner", "Directory deduplication storage unavailable");
+        cancel();
+        return false;
+    }
+    return !std::exchange(visited, true);
 }
 
 bool DirectoryScanner::shouldExclude(const std::string& fullPath,

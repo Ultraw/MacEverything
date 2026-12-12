@@ -1,5 +1,5 @@
 {
-  "metric": "macOS GUI process ri_phys_footprint, bytes; hidden normal window, decimal MB",
+  "metric": "macOS GUI process ri_phys_footprint, bytes; hiding was requested but visible window count was not verified, decimal MB",
   "target_bytes": 80000000,
   "sample_interval_seconds": 10,
   "search_rounds": 3,

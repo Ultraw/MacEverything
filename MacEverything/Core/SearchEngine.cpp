@@ -94,12 +94,13 @@ SearchEngine::MemoryBreakdown SearchEngine::memoryBreakdown() const {
     m.pinyinInitialsPoolBytes = poolBytes(pinyinInitialsPool_);
     m.pathPoolBytes = poolBytes(pathPool_);
     m.pathIndicesBytes = pathIndices_.heapBytes();
+    m.filenameScopeBytes = filenameScopeWords_.heapBytes();
     m.typesBytes = types_.heapBytes();
     m.sizesBytes = sizes_.heapBytes();
     m.modTimesBytes = modTimes_.heapBytes();
     m.inodesBytes = inodes_.heapBytes();
     m.devIdsBytes = devIds_.heapBytes();
-    m.mappedMetadataBytes = pathIndices_.mappedBytes() + types_.mappedBytes() + sizes_.mappedBytes() +
+    m.mappedMetadataBytes = filenameScopeWords_.mappedBytes() + pathIndices_.mappedBytes() + types_.mappedBytes() + sizes_.mappedBytes() +
         modTimes_.mappedBytes() + inodes_.mappedBytes() + devIds_.mappedBytes();
     m.mappedPathLookupBytes = pathIndex_.mappedBytes() + pathLookup_.mappedBytes() + lowerPathLookup_.mappedBytes();
     m.pathIndexEntries = pathIndex_.size();
@@ -139,7 +140,7 @@ SearchEngine::MemoryBreakdown SearchEngine::memoryBreakdown() const {
 
     m.totalApproxBytes =
         m.origNamePoolBytes + m.namePoolBytes + m.pinyinInitialsPoolBytes +
-        m.pathPoolBytes + m.pathIndicesBytes +
+        m.pathPoolBytes + m.pathIndicesBytes + m.filenameScopeBytes +
         m.typesBytes + m.sizesBytes + m.modTimesBytes + m.inodesBytes +
         m.devIdsBytes + m.pathIndexApproxBytes + m.pathLookupApproxBytes +
         m.lowerPathLookupApproxBytes + m.nameTrigramApproxBytes +
@@ -329,6 +330,7 @@ void SearchEngine::loadRecordSource(size_t n, const std::function<FileRecord(siz
         pathIdxToRecords_.clear();
     }
     // Build extension index for fast ext: filter queries
+    rebuildFilenameScopeUnlocked();
     flushMappedStorageUnlocked();
     buildExtensionIndex();
     cjkBigramIndex_ = buildCJKBigramIndexFromData(types_, namePool_, options_.enableDiskBackedPostings);
@@ -467,6 +469,7 @@ void SearchEngine::loadRecordsV5(std::vector<FileRecord>&& records,
         pathTrigramIndex_.clear();
         pathIdxToRecords_.clear();
     }
+    rebuildFilenameScopeUnlocked();
     flushMappedStorageUnlocked();
     buildExtensionIndex();
     cjkBigramIndex_ = buildCJKBigramIndexFromData(types_, namePool_, options_.enableDiskBackedPostings);
@@ -541,7 +544,7 @@ uint32_t SearchEngine::addRecord(FileRecord&& record) {
     pushRecord(std::move(record));
     uint32_t nameIdx = namePool_.append(lower);
     (void)nameIdx; // nameIdx == idx since namePool_ grows in lockstep
-    pathIndices_.push_back(pIdx);
+    appendRecordPathUnlocked(pIdx);
     setPathIndexUnlocked(lowerFull, idx);
 
     if (!phase2Pending_.load(std::memory_order_acquire)) {
@@ -789,7 +792,7 @@ uint32_t SearchEngine::rescanRecordSource(const std::string& pathPrefix, size_t 
         appendPinyinInitialsForRecordUnlocked(newIdx, record.name);
         pushRecord(std::move(record));
         namePool_.append(lower);
-        pathIndices_.push_back(pIdx);
+        appendRecordPathUnlocked(pIdx);
         setPathIndexUnlocked(me::toLower(fullPath), newIdx);
         if (!phase2Pending_.load(std::memory_order_acquire)) {
             addTrigramsForRecord(newIdx, namePool_.data(newIdx), namePool_.length(newIdx));
@@ -939,7 +942,7 @@ void SearchEngine::updateByPathUnlocked(const std::string& fullPath, FileRecord&
     appendPinyinInitialsForRecordUnlocked(newIdx, updated.name);
     pushRecord(std::move(updated));
     namePool_.append(lower);
-    pathIndices_.push_back(pIdx);
+    appendRecordPathUnlocked(pIdx);
     setPathIndexUnlocked(me::toLower(newFullPath), newIdx);
     if (!phase2Pending_.load(std::memory_order_acquire)) {
         addTrigramsForRecord(newIdx, namePool_.data(newIdx), namePool_.length(newIdx));
@@ -1191,6 +1194,7 @@ DiskHashMap<uint32_t, uint32_t> SearchEngine::compactRecords() {
         extensionIndex_ = std::move(cdExtensionIndex);
         cjkBigramIndex_ = std::move(cdCJKBigramIndex);
         recentCache_ = std::move(cdRecentCache);
+        rebuildFilenameScopeUnlocked();
 
         // Replay new records appended during Phase 2
         uint32_t replayedAdds = 0;
@@ -1209,7 +1213,7 @@ DiskHashMap<uint32_t, uint32_t> SearchEngine::compactRecords() {
             namePool_.append(oldNamePool.data(i), oldNamePool.length(i));
             appendPinyinInitialsForRecordUnlocked(newIdx, origName);
             setPathIndexUnlocked(fullPath, newIdx);
-            pathIndices_.push_back(pIdx);
+            appendRecordPathUnlocked(pIdx);
             addTrigramsForRecord(newIdx, namePool_.data(newIdx), namePool_.length(newIdx));
             addPinyinInitialsForRecord(newIdx);
             addToRecentCache(newIdx, static_cast<time_t>(oldModTimes[i]));
@@ -1307,12 +1311,35 @@ void SearchEngine::setFilenameScope(std::vector<std::string> roots,
     filenameExcludedPaths_ = std::move(excludedPaths);
     filenameIncludesSystem_ = includeSystem;
     filenameSystemAllowedPaths_ = std::move(systemAllowedPaths);
+    rebuildFilenameScopeUnlocked();
     rebuildRecentCache();
     noteIndexMutationUnlocked(); // invalidate query narrowing after scope changes
 }
 
-bool SearchEngine::filenameVisibleUnlocked(uint32_t index) const {
-    if (filenameRoots_.empty()) return true;
+void SearchEngine::rebuildFilenameScopeUnlocked() {
+    DiskVector<uint16_t> words;
+    if (!filenameRoots_.empty()) {
+        words.resize((types_.size() + 15) / 16);
+        for (size_t index = 0; index < types_.size(); ++index) {
+            if (types_[index] && matchesFilenameScopeUnlocked(static_cast<uint32_t>(index))) {
+                words[index / 16] |= static_cast<uint16_t>(1u << (index % 16));
+            }
+        }
+    }
+    filenameScopeWords_ = std::move(words);
+}
+
+void SearchEngine::appendRecordPathUnlocked(uint32_t pathIndex) {
+    const auto index = static_cast<uint32_t>(pathIndices_.size());
+    pathIndices_.push_back(pathIndex);
+    if (filenameRoots_.empty()) return;
+    if (index % 16 == 0) filenameScopeWords_.push_back(0);
+    if (matchesFilenameScopeUnlocked(index)) {
+        filenameScopeWords_.back() |= static_cast<uint16_t>(1u << (index % 16));
+    }
+}
+
+bool SearchEngine::matchesFilenameScopeUnlocked(uint32_t index) const {
     const auto parent = pathPool_.view(pathIndices_[index]);
     const auto name = origNamePool_.view(index);
     // Compare against the virtual full path without allocating per candidate.
@@ -1474,7 +1501,7 @@ void SearchEngine::replayWALEntries(std::vector<WALEntry>&& entries) {
             appendPinyinInitialsForRecordUnlocked(idx, e.record.name);
             pushRecord(std::move(e.record));
             namePool_.append(lower);
-            pathIndices_.push_back(pIdx);
+            appendRecordPathUnlocked(pIdx);
             setPathIndexUnlocked(lowerFull, idx);
             addTrigramsForRecord(idx, namePool_.data(idx), namePool_.length(idx));
             addPinyinInitialsForRecord(idx);
@@ -1528,7 +1555,7 @@ void SearchEngine::replayWALEntries(std::vector<WALEntry>&& entries) {
             appendPinyinInitialsForRecordUnlocked(newIdx, e.record.name);
             pushRecord(std::move(e.record));
             namePool_.append(lower);
-            pathIndices_.push_back(pIdx);
+            appendRecordPathUnlocked(pIdx);
             setPathIndexUnlocked(lowerFull, newIdx);
             addTrigramsForRecord(newIdx, namePool_.data(newIdx), namePool_.length(newIdx));
             addPinyinInitialsForRecord(newIdx);
@@ -1550,7 +1577,7 @@ void SearchEngine::replayWALEntries(std::vector<WALEntry>&& entries) {
 }
 
 void SearchEngine::flushMappedStorageUnlocked() const {
-    bool ok = pathIndices_.flush() && types_.flush() && sizes_.flush() && modTimes_.flush() &&
+    bool ok = filenameScopeWords_.flush() && pathIndices_.flush() && types_.flush() && sizes_.flush() && modTimes_.flush() &&
         inodes_.flush() && devIds_.flush() && origNamePool_.flush() && namePool_.flush() &&
         pathPool_.flush() && pinyinInitialsPool_.flush() && pathLookup_.flush() &&
         lowerPathLookup_.flush() && pathIndex_.flush() && pathIdxToRecords_.flush();

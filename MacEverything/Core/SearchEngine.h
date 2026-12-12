@@ -163,6 +163,7 @@ public:
         size_t pinyinInitialsPoolBytes = 0;
         size_t pathPoolBytes = 0;
         size_t pathIndicesBytes = 0;
+        size_t filenameScopeBytes = 0;
         size_t typesBytes = 0;
         size_t sizesBytes = 0;
         size_t modTimesBytes = 0;
@@ -564,7 +565,17 @@ private:
 
     /// Append a record to SoA columns. Must be called under unique_lock.
     bool updateRegularFileMetadataUnlocked(uint32_t index, const std::string& path, const FileRecord& record);
-    bool filenameVisibleUnlocked(uint32_t index) const;
+    // One derived bit per record. Word boundaries match the 16-lane filter scan.
+    DiskVector<uint16_t> filenameScopeWords_;
+    void rebuildFilenameScopeUnlocked();
+    void appendRecordPathUnlocked(uint32_t pathIndex);
+    bool matchesFilenameScopeUnlocked(uint32_t index) const;
+    uint16_t filenameScopeMaskUnlocked(size_t word) const {
+        return filenameScopeWords_.empty() ? UINT16_MAX : filenameScopeWords_[word];
+    }
+    bool filenameVisibleUnlocked(uint32_t index) const {
+        return (filenameScopeMaskUnlocked(index / 16) & (1u << (index % 16))) != 0;
+    }
     std::vector<std::string> filenameRoots_;
     std::vector<std::string> filenameExcludedPaths_;
     bool filenameIncludesSystem_ = true;

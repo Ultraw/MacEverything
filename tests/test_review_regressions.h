@@ -549,6 +549,100 @@ static void runReviewRegressionTests() {
               "Review: compaction preserves scoped recent-file cache");
     }
 
+    // Indexed rows may share a parent while only one child is a root, an
+    // excluded path, or the explicitly allowed part of a system directory.
+    {
+        const auto base = fs::temp_directory_path() /
+            ("maceverything_size_scope_" + std::to_string(getpid()));
+        fs::create_directories(base);
+        auto largeFile = [](std::string parent, std::string name) -> FileRecord {
+            return {std::move(name), std::move(parent), 1, 2 * 1024 * 1024, 10};
+        };
+        auto matches = [](SearchEngine& engine) {
+            std::set<std::string> paths;
+            for (auto index : engine.query("size:>1mb", 100)) {
+                const auto record = engine.getRecord(index);
+                paths.insert(SearchEngine::makeFullPath(record.path, record.name));
+            }
+            return paths;
+        };
+        auto setScope = [](SearchEngine& engine) {
+            engine.setFilenameScope({"/names/", "/nested/only"}, {"/names/skip/"},
+                                    false, {"/names/Library/Caches/allowed"});
+        };
+        SearchEngine engine;
+        engine.loadRecords({
+            largeFile("/", "names"), largeFile("/", "namesake"),
+            largeFile("/names", "skip"), largeFile("/names", "skipper"),
+            largeFile("/names/skip", "same"), largeFile("/names/keep", "same"),
+            largeFile("/names/keep", "skip"), largeFile("/namesake", "same"),
+            largeFile("/content-only", "same"), largeFile("/nested", "only"),
+            largeFile("/nested", "only-old"), largeFile("/nested/only", "same"),
+            largeFile("/names", ".Trashes"), largeFile("/names", ".Trashes-old"),
+            largeFile("/names/Library", "Caches"), largeFile("/names/Library", "Caches-old"),
+            largeFile("/names/Library/Caches", "allowed"), largeFile("/names/Library/Caches", "other"),
+            largeFile("/names/Library/Caches/allowed", "same")});
+        setScope(engine);
+        std::set<std::string> expected = {
+            "/names", "/names/skipper", "/names/keep/same", "/names/keep/skip",
+            "/nested/only", "/nested/only/same", "/names/.Trashes-old",
+            "/names/Library/Caches-old", "/names/Library/Caches/allowed",
+            "/names/Library/Caches/allowed/same"};
+        check(matches(engine) == expected,
+              "Review: size filtering checks individual children at root, exclusion and system boundaries");
+        engine.setFilenameScope({"/content-only"}, {});
+        check(matches(engine) == std::set<std::string>{"/content-only/same"},
+              "Review: changing roots reclassifies existing directories before the next query");
+        setScope(engine);
+        engine.addRecord(largeFile("/names/new", "same"));
+        engine.addRecord(largeFile("/names/skip/new", "same"));
+        expected.insert("/names/new/same");
+        check(matches(engine) == expected,
+              "Review: new visible and excluded parent directories inherit filename scope");
+        engine.removeByPath("/names/keep/same");
+        expected.erase("/names/keep/same");
+        engine.compactRecords();
+        check(matches(engine) == expected,
+              "Review: size filtering survives removal and path-ID compaction");
+
+        FlatIndexWriter writer((base / "index.v6").string());
+        IndexMetadata metadata{};
+        check(writer.fullRewrite(engine, metadata), "Review: saved scoped size-filter fixture");
+        SearchEngine loaded;
+        loaded.loadRecords({largeFile("/previous", "old")});
+        setScope(loaded);
+        check(writer.load(loaded, nullptr) && loaded.isPhase2Pending() && matches(loaded) == expected,
+              "Review: V6 phase 1 rebuilds scope for replacement directory IDs");
+        loaded.completePhase2();
+        check(matches(loaded) == expected, "Review: V6 phase 2 preserves scoped size results");
+
+        const auto realRoot = base / "real";
+        const auto alias = base / "alias";
+        fs::create_directories(realRoot / "skip");
+        fs::create_directory_symlink(realRoot, alias);
+        ServiceConfig config;
+        config.cachePath = (base / "cache").string();
+        config.scanRoots = {alias.string()};
+        config.excludedPaths = {(alias / "skip").string()};
+        config.includeSystem = true;
+        config.realtimeMonitoring = false;
+        config.automaticMaintenanceEnabled = false;
+        {
+            ServiceEngine service(config);
+            service.updateConfig(config);
+            auto search = service.safeEngine();
+            const auto canonical = fs::canonical(alias);
+            search->loadRecords({largeFile(alias.string(), "shown"), largeFile(canonical.string(), "shown"),
+                                 largeFile(alias.string(), "skip"), largeFile(canonical.string(), "skip"),
+                                 largeFile((alias / "skip").string(), "hidden"),
+                                 largeFile((canonical / "skip").string(), "hidden")});
+            check(matches(*search) == std::set<std::string>{(alias / "shown").string(), (canonical / "shown").string()},
+                  "Review: scope includes symlink and canonical root spellings and excludes both aliases of a child");
+            service.shutdown();
+        }
+        fs::remove_all(base);
+    }
+
     // Persist settings through the real service rebuild/shutdown/load path,
     // including empty WALs and a newer runtime maximum over an older base.
     {

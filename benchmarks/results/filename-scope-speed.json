@@ -1,0 +1,374 @@
+{
+  "platform": "macOS arm64",
+  "date": "2026-12-12",
+  "latency": {
+    "unit": "ms, search bridge call to result array return",
+    "baseline_revision": "5e439dc",
+    "index_records": 1604926,
+    "live_snapshot_records": 1593480,
+    "index_sha256": "168f2f33f5a36ce5e30e0e71a3167db560c414350c9d98b85af5003c3da102e0",
+    "content_documents": 530,
+    "filename_roots": 11,
+    "filename_exclusions": 11,
+    "include_system": false,
+    "filename_result_limit": 10001,
+    "method": "Four warm-cache blocks, five timed searches per query per block in each build. Order alternated between builds. UI debounce and rendering excluded.",
+    "before": {
+      "pooled_filename_ms": {
+        "median": 13.6956665,
+        "mean": 49.00028002916667,
+        "p95": 238.557083
+      },
+      "per_query_ms": {
+        "项目": {
+          "median": 14.162166500000001,
+          "mean": 14.3026395,
+          "p95": 15.097209
+        },
+        "设计": {
+          "median": 22.8639375,
+          "mean": 24.24254795,
+          "p95": 23.774875
+        },
+        "合同": {
+          "median": 1.3750005,
+          "mean": 1.5704438,
+          "p95": 2.454208
+        },
+        "readme": {
+          "median": 0.7820205,
+          "mean": 0.82168115,
+          "p95": 1.040208
+        },
+        "md": {
+          "median": 238.1935205,
+          "mean": 235.8822562,
+          "p95": 268.16975
+        },
+        "pdf": {
+          "median": 16.005416500000003,
+          "mean": 15.83760625,
+          "p95": 16.948
+        },
+        "ext:pdf": {
+          "median": 11.041062,
+          "mean": 11.1917562,
+          "p95": 12.10775
+        },
+        "/documents/": {
+          "median": 226.85287449999998,
+          "mean": 236.01535415,
+          "p95": 301.645042
+        },
+        "case:README": {
+          "median": 0.7583545,
+          "mean": 0.7966397000000001,
+          "p95": 0.825667
+        },
+        "*.pdf": {
+          "median": 11.2905625,
+          "mean": 12.38036235,
+          "p95": 20.390208
+        },
+        "size:>1mb": {
+          "median": 30.704146,
+          "mean": 34.69097725,
+          "p95": 56.875584
+        },
+        "foo OR bar": {
+          "median": 0.257521,
+          "mean": 0.27109584999999997,
+          "p95": 0.343875
+        },
+        "nasprobemarker (正文)": {
+          "median": 1.785229,
+          "mean": 1.94854585,
+          "p95": 1.95525
+        },
+        "sample 317 with (正文)": {
+          "median": 0.0738125,
+          "mean": 0.0790188,
+          "p95": 0.143084
+        },
+        "nasprobeabsent (正文)": {
+          "median": 0.0034790000000000003,
+          "mean": 0.0037875,
+          "p95": 0.007458
+        },
+        "nasprobemarker (默认正文)": {
+          "median": 1.7881874999999998,
+          "mean": 2.00012075,
+          "p95": 2.203583
+        }
+      }
+    },
+    "after": {
+      "pooled_filename_ms": {
+        "median": 10.890604,
+        "mean": 42.276887995833334,
+        "p95": 221.387833
+      },
+      "per_query_ms": {
+        "项目": {
+          "median": 13.66075,
+          "mean": 13.4979748,
+          "p95": 13.817916
+        },
+        "设计": {
+          "median": 21.6207915,
+          "mean": 21.60558545,
+          "p95": 23.602875
+        },
+        "合同": {
+          "median": 1.3185419999999999,
+          "mean": 1.3324771499999999,
+          "p95": 1.430833
+        },
+        "readme": {
+          "median": 0.7334165,
+          "mean": 0.72644985,
+          "p95": 0.799916
+        },
+        "md": {
+          "median": 221.8398335,
+          "mean": 212.1292478,
+          "p95": 234.028041
+        },
+        "pdf": {
+          "median": 14.9055,
+          "mean": 14.7192668,
+          "p95": 15.3775
+        },
+        "ext:pdf": {
+          "median": 10.8181665,
+          "mean": 10.7254542,
+          "p95": 11.337333
+        },
+        "/documents/": {
+          "median": 208.1406875,
+          "mean": 210.09967495,
+          "p95": 221.114792
+        },
+        "case:README": {
+          "median": 0.709583,
+          "mean": 0.70073325,
+          "p95": 0.782875
+        },
+        "*.pdf": {
+          "median": 10.833563,
+          "mean": 10.79804365,
+          "p95": 11.276791
+        },
+        "size:>1mb": {
+          "median": 10.6417085,
+          "mean": 10.7392689,
+          "p95": 11.478375
+        },
+        "foo OR bar": {
+          "median": 0.2318955,
+          "mean": 0.24847915,
+          "p95": 0.271458
+        },
+        "nasprobemarker (正文)": {
+          "median": 1.7600005,
+          "mean": 1.8153814,
+          "p95": 2.027917
+        },
+        "sample 317 with (正文)": {
+          "median": 0.058332999999999996,
+          "mean": 0.0623437,
+          "p95": 0.109542
+        },
+        "nasprobeabsent (正文)": {
+          "median": 0.0030835000000000003,
+          "mean": 0.003473,
+          "p95": 0.006625
+        },
+        "nasprobemarker (默认正文)": {
+          "median": 1.7311670000000001,
+          "mean": 1.78276055,
+          "p95": 1.975333
+        }
+      }
+    },
+    "identical_path_multisets": true,
+    "returned_counts": {
+      "项目": 6279,
+      "设计": 8582,
+      "合同": 582,
+      "readme": 512,
+      "md": 10001,
+      "pdf": 8944,
+      "ext:pdf": 5832,
+      "/documents/": 119,
+      "case:README": 466,
+      "*.pdf": 5832,
+      "size:>1mb": 10001,
+      "foo OR bar": 54,
+      "nasprobemarker (正文)": 201,
+      "sample 317 with (正文)": 1,
+      "nasprobeabsent (正文)": 0,
+      "nasprobemarker (默认正文)": 201
+    },
+    "historical_size_filter_median_ms": {
+      "upstream_1.12.06_b0fe4e2": 30.957,
+      "premerge_low_memory_f2486ab": 10.297
+    }
+  },
+  "background": {
+    "metric": "ri_phys_footprint in bytes; main process and sampled descendants",
+    "target_bytes": 80000000,
+    "fixture": "Warm GUI profile, 826222 live entries and 530 independent content documents. Two directory renames trigger real FSEvents subtree rescans (sampled three seconds after reconcile), followed by 36 queries. Idle samples at 0, 10, 20, 30, 40, 50 and 60 seconds.",
+    "before_minimized": {
+      "live_records": 826222,
+      "indexed_documents": 530,
+      "before_bytes": 59688328,
+      "rescans": [
+        {
+          "scanned": 675020,
+          "invalidated": 1,
+          "footprint_bytes": 62211488
+        },
+        {
+          "scanned": 675020,
+          "invalidated": 1,
+          "footprint_bytes": 59983264
+        }
+      ],
+      "after_queries_bytes": 60884384,
+      "peak_main_process_bytes_through_queries": 81708760,
+      "idle_samples_bytes": [
+        60884384,
+        60179872,
+        60360096,
+        60179848,
+        60179848,
+        60179848,
+        60179848
+      ],
+      "child_processes_observed": 0,
+      "scope_probes": {
+        "content_hit": 200,
+        "content_excluded": 0,
+        "content_only_hidden_from_names": 0
+      }
+    },
+    "after_minimized": {
+      "live_records": 826222,
+      "indexed_documents": 530,
+      "before_bytes": 56935792,
+      "rescans": [
+        {
+          "scanned": 675020,
+          "invalidated": 1,
+          "footprint_bytes": 58377584
+        },
+        {
+          "scanned": 675020,
+          "invalidated": 1,
+          "footprint_bytes": 59213168
+        }
+      ],
+      "after_queries_bytes": 58590576,
+      "peak_main_process_bytes_through_queries": 70370672,
+      "idle_samples_bytes": [
+        58590576,
+        58426736,
+        58574192,
+        58328432,
+        58328432,
+        58377584,
+        58328432
+      ],
+      "child_processes_observed": 0,
+      "scope_probes": {
+        "content_hit": 200,
+        "content_excluded": 0,
+        "content_only_hidden_from_names": 0
+      }
+    },
+    "after_inactive_visible_window": {
+      "live_records": 826222,
+      "indexed_documents": 530,
+      "before_bytes": 58492248,
+      "rescans": [
+        {
+          "scanned": 675020,
+          "invalidated": 1,
+          "footprint_bytes": 89785712
+        },
+        {
+          "scanned": 675020,
+          "invalidated": 1,
+          "footprint_bytes": 59196760
+        }
+      ],
+      "after_queries_bytes": 59802968,
+      "peak_main_process_bytes_through_queries": 95618416,
+      "idle_samples_bytes": [
+        59802968,
+        59540824,
+        59557208,
+        59557208,
+        59688280,
+        59688280,
+        59688280
+      ],
+      "child_processes_observed": 0,
+      "scope_probes": {
+        "content_hit": 200,
+        "content_excluded": 0,
+        "content_only_hidden_from_names": 0
+      }
+    }
+  },
+  "full_snapshot_background": {
+    "method": "Minimized GUI linked from Release objects with a temporary test trigger calling the production MacSearchBridge subtree rescan on /Applications. Manual refresh mode and automatic maintenance disabled for this isolated test. All nine index data sections byte-identical to the latency snapshot. Copied cache metadata migrated to the current testing configuration and event watermark. Added 530 test documents; no production installation changes.",
+    "window_state": "No visible normal windows; application inactive",
+    "source_records": 1604926,
+    "source_live_records": 1593480,
+    "before_rescans": {
+      "recordCount": 1605456,
+      "liveRecordCount": 1594010,
+      "phase2Pending": false,
+      "contentIndexedFileCount": 530
+    },
+    "after_rescans": {
+      "recordCount": 1606221,
+      "liveRecordCount": 1591366,
+      "phase2Pending": false,
+      "contentIndexedFileCount": 530
+    },
+    "metric": "Main process and observed descendants, ri_phys_footprint bytes",
+    "before_bytes": 67880568,
+    "rescans": [
+      {
+        "scanned": 675018,
+        "invalidated": 3409,
+        "footprint_bytes_after_3s": 70698616
+      },
+      {
+        "scanned": 675018,
+        "invalidated": 0,
+        "footprint_bytes_after_3s": 71222904
+      }
+    ],
+    "after_36_queries_bytes": 71894648,
+    "lifetime_peak_through_queries_bytes": 80119728,
+    "idle_0_through_60s_step_10s_bytes": [
+      71894648,
+      71730808,
+      71239288,
+      71272056,
+      71190136,
+      71124600,
+      71124600
+    ],
+    "child_processes_observed": 0,
+    "scope_probes": {
+      "content": 200,
+      "excluded": 0,
+      "filename": 0
+    }
+  }
+}
