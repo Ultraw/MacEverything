@@ -6,7 +6,7 @@
 // Temporary scan/event staging. At most 64 KiB per array stays on the heap;
 // growth must reach disk, otherwise fail rather than silently grow without bound.
 class DiskRecordStore {
-    struct Row { uint64_t offset; uint32_t nameBytes, pathBytes; uint64_t size, inode; int64_t modTime; int32_t devId; uint32_t type; };
+    struct Row { uint64_t offset; uint32_t nameBytes, pathBytes; uint64_t size, inode; int64_t modTime; int32_t devId; uint32_t type; timespec changeTime; };
     DiskVector<Row> rows_;
     DiskVector<char> bytes_;
     mutable size_t flushedRows_=0,flushedBytes_=0;
@@ -35,7 +35,7 @@ public:
     }
     void push_back(const FileRecord& r) {
         if(r.name.size()>UINT32_MAX||r.path.size()>UINT32_MAX) throw std::length_error("Scan path too long");
-        Row row{bytes_.size(),uint32_t(r.name.size()),uint32_t(r.path.size()),r.size,r.inode,int64_t(r.modTime),r.devId,r.type};
+        Row row{bytes_.size(),uint32_t(r.name.size()),uint32_t(r.path.size()),r.size,r.inode,int64_t(r.modTime),r.devId,r.type,r.changeTime};
         bytes_.insert(bytes_.end(),r.name.begin(),r.name.end()); check(bytes_);
         bytes_.insert(bytes_.end(),r.path.begin(),r.path.end()); check(bytes_);
         rows_.push_back(row); check(rows_);
@@ -43,7 +43,7 @@ public:
     }
     FileRecord operator[](size_t i) const {
         const auto& r=rows_[i];
-        return {r.nameBytes?std::string(bytes_.data()+r.offset,r.nameBytes):std::string{},r.pathBytes?std::string(bytes_.data()+r.offset+r.nameBytes,r.pathBytes):std::string{},uint8_t(r.type),r.size,time_t(r.modTime),r.inode,r.devId};
+        return {r.nameBytes?std::string(bytes_.data()+r.offset,r.nameBytes):std::string{},r.pathBytes?std::string(bytes_.data()+r.offset+r.nameBytes,r.pathBytes):std::string{},uint8_t(r.type),r.size,time_t(r.modTime),r.inode,r.devId,r.changeTime};
     }
     struct Iterator {
         const DiskRecordStore* store; size_t index;

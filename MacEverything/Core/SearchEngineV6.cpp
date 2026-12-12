@@ -272,7 +272,7 @@ void SearchEngine::completePhase2() {
                 removePathTrigramsForRecord(i);
             }
         }
-        recentCache_ = buildRecentCacheFromData(types_, modTimes_, kRecentCacheSize);
+        rebuildRecentCache();
 
         flushMappedStorageUnlocked();
         phase2Pending_.store(false, std::memory_order_release);

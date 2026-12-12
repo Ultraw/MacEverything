@@ -146,6 +146,13 @@ public:
 
     const SearchEngineOptions& options() const { return options_; }
 
+    /// Metadata shared with content search may lie outside the filename scope.
+    /// Empty roots keep standalone SearchEngine users unrestricted.
+    void setFilenameScope(std::vector<std::string> roots, std::vector<std::string> excludedPaths,
+                          bool includeSystem = true,
+                          std::vector<std::string> systemAllowedPaths = {});
+
+
     struct MemoryBreakdown {
         size_t mappedMetadataBytes = 0;
         size_t mappedPathLookupBytes = 0;
@@ -192,7 +199,9 @@ public:
     void loadRecords(std::vector<FileRecord>&& records);
     void loadStoredRecords(DiskRecordStore&& records);
     uint32_t batchRescanStoredPrefix(const std::string& prefix, DiskRecordStore&& records);
-    DiskVector<uint32_t> reconcileStoredPrefix(const std::string& prefix, const DiskRecordStore& records);
+    DiskVector<uint32_t> reconcileStoredPrefix(const std::string& prefix, const DiskRecordStore& records,
+        const std::vector<std::string>& unavailableRoots = {}, DiskStringMap* forceReads = nullptr,
+        const std::function<void()>& beforeInvalidation = {});
 
     /// v5 fast-path load: accepts pre-separated data from on-disk path dictionary.
     /// Skips toLower of names and path dedup since they are pre-computed.
@@ -286,6 +295,7 @@ public:
         Type type;
         std::string path;
         FileRecord record;  // only used for UPDATE
+        bool retainRegularFileId = false;
     };
 
     /// Append a new record. Returns the new index. Thread-safe.
@@ -553,6 +563,12 @@ private:
     void tombstoneAt(uint32_t idx);
 
     /// Append a record to SoA columns. Must be called under unique_lock.
+    bool updateRegularFileMetadataUnlocked(uint32_t index, const std::string& path, const FileRecord& record);
+    bool filenameVisibleUnlocked(uint32_t index) const;
+    std::vector<std::string> filenameRoots_;
+    std::vector<std::string> filenameExcludedPaths_;
+    bool filenameIncludesSystem_ = true;
+    std::vector<std::string> filenameSystemAllowedPaths_;
     void pushRecord(FileRecord&& rec);
     uint32_t findIndexForLowerPathUnlocked(const std::string& lowerFullPath) const;
     void setPathIndexUnlocked(const std::string& lowerFullPath, uint32_t idx);

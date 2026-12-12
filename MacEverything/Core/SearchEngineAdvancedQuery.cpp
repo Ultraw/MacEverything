@@ -1201,7 +1201,7 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
                         __builtin_prefetch(namePool.entries() + futureIdx, 0, 0);
                     }
                     uint32_t idx = candidatesData[ci];
-                    if (typesPtr[idx] == 0) continue;
+                    if (typesPtr[idx] == 0 || !filenameVisibleUnlocked(static_cast<uint32_t>(idx))) continue;
                     const char* nd = namePool.data(idx);
                     uint16_t nl = namePool.length(idx);
                     const char* pyd = nullptr;
@@ -1253,7 +1253,7 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
                     __builtin_prefetch(namePool_.entries() + futureIdx, 0, 0);
                 }
                 uint32_t idx = candidatesData[ci];
-                if (smallTypesPtr[idx] == 0) continue;
+                if (smallTypesPtr[idx] == 0 || !filenameVisibleUnlocked(idx)) continue;
                 const char* nd = namePool_.data(idx);
                 uint16_t nl = namePool_.length(idx);
                 const char* pyd = nullptr;
@@ -1331,7 +1331,7 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
 
                 // Scalar pre-amble
                 for (; idx < alignedStart; idx++) {
-                    if (typesPtr[idx] == 0) continue;
+                    if (typesPtr[idx] == 0 || !filenameVisibleUnlocked(static_cast<uint32_t>(idx))) continue;
                     if (!evalNode(*astPtr, typesPtr[idx], sizesPtr[idx],
                                   static_cast<time_t>(modTimesPtr[idx]),
                                   nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0,
@@ -1351,6 +1351,7 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
                     while (liveMask) {
                         int bit = __builtin_ctz(liveMask);
                         size_t ri = idx + bit;
+                        if (!filenameVisibleUnlocked(static_cast<uint32_t>(ri))) { liveMask &= liveMask - 1; continue; }
                         if (evalNode(*astPtr, typesPtr[ri], sizesPtr[ri],
                                      static_cast<time_t>(modTimesPtr[ri]),
                                      nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0,
@@ -1365,7 +1366,7 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
 
                 // Scalar tail
                 for (; idx < end; idx++) {
-                    if (typesPtr[idx] == 0) continue;
+                    if (typesPtr[idx] == 0 || !filenameVisibleUnlocked(static_cast<uint32_t>(idx))) continue;
                     if (!evalNode(*astPtr, typesPtr[idx], sizesPtr[idx],
                                   static_cast<time_t>(modTimesPtr[idx]),
                                   nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0,
@@ -1379,7 +1380,7 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
                 for (size_t idx = start; idx < end; idx++) {
                     if ((idx & 4095) == 0 && genPtr->load(std::memory_order_relaxed) != capturedGen) return;
 
-                    if (typesPtr[idx] == 0) continue;
+                    if (typesPtr[idx] == 0 || !filenameVisibleUnlocked(static_cast<uint32_t>(idx))) continue;
                     const char* nd = namePool.data(static_cast<uint32_t>(idx));
                     uint16_t nl = namePool.length(static_cast<uint32_t>(idx));
                     const char* pyd = nullptr;

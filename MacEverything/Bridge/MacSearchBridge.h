@@ -68,6 +68,7 @@ NS_ASSUME_NONNULL_BEGIN
                            excludedPaths:(NSArray<NSString *> *)excludedPaths
                          excludedPatterns:(NSArray<NSString *> *)excludedPatterns
                              contentRoots:(NSArray<NSString *> *)contentRoots
+                   contentRootsUseMainIndex:(BOOL)contentRootsUseMainIndex
                       contentExcludedPaths:(NSArray<NSString *> *)contentExcludedPaths
                               includeHidden:(BOOL)includeHidden
                               includeSystem:(BOOL)includeSystem

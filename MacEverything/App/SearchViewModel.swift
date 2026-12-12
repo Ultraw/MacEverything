@@ -314,6 +314,7 @@ final class SearchServiceModel: ObservableObject {
             excludedPaths: snapshot.excludedPaths,
             excludedPatterns: snapshot.excludedPatterns,
             contentRoots: snapshot.contentIndexRoots,
+            contentRootsUseMainIndex: snapshot.contentSearchUsesIndexRoots,
             contentExcludedPaths: snapshot.contentExcludedPaths,
             includeHidden: snapshot.indexHiddenFiles,
             includeSystem: snapshot.indexSystemFiles,
@@ -416,10 +417,16 @@ final class SearchServiceModel: ObservableObject {
         }
     }
 
+    private var monitoredRoots: [String] {
+        let snapshot = settings.snapshot
+        return ContentRootPolicy.monitoredRoots(indexRoots: snapshot.indexRoots,
+            contentRoots: snapshot.contentIndexRoots, contentEnabled: snapshot.contentIndexingEnabled)
+    }
+
     private func handleVolumeWillUnmount(_ notification: Notification) {
         guard let url = notification.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
         let path = Self.normalizeVolumePath(url)
-        let roots = settings.indexRoots
+        let roots = monitoredRoots
         guard Self.volumeOverlapsRoots(path, roots) else { return }
         AppLogger.info("VolumeMonitor", "Volume will unmount, pre-removing index: \(path)")
         bridge.markVolumeUnmounting(path)
@@ -435,9 +442,9 @@ final class SearchServiceModel: ObservableObject {
     private func handleVolumeUnmounted(_ notification: Notification) {
         guard let url = notification.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
         let path = Self.normalizeVolumePath(url)
-        let roots = settings.indexRoots
+        let roots = monitoredRoots
         guard Self.volumeOverlapsRoots(path, roots) else {
-            AppLogger.info("VolumeMonitor", "Volume unmounted but not overlapping indexRoots: \(path)")
+            AppLogger.info("VolumeMonitor", "Volume unmounted but not overlapping search roots: \(path)")
             return
         }
         AppLogger.info("VolumeMonitor", "Volume unmounted, cleaning up: \(path)")
@@ -457,13 +464,13 @@ final class SearchServiceModel: ObservableObject {
     private func handleVolumeMounted(_ notification: Notification) {
         guard let url = notification.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
         let path = Self.normalizeVolumePath(url)
-        let roots = settings.indexRoots
+        let roots = monitoredRoots
         let matching = roots.filter { root in
             if root == "/" { return true }
             return root == path || root.hasPrefix(path + "/") || path.hasPrefix(root + "/")
         }
         guard !matching.isEmpty else {
-            AppLogger.info("VolumeMonitor", "Volume mounted but no overlapping roots: \(path), indexRoots=\(roots)")
+            AppLogger.info("VolumeMonitor", "Volume mounted but no overlapping roots: \(path), searchRoots=\(roots)")
             return
         }
         AppLogger.info("VolumeMonitor", "Volume mounted, scheduling rescan: \(path), matching=\(matching)")

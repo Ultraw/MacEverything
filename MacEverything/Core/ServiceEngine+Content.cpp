@@ -2,8 +2,6 @@
 #include "IndexBuildMemory.h"
 #include "Logger.h"
 #include <filesystem>
-#include <algorithm>
-#include <unordered_set>
 #include <dispatch/dispatch.h>
 #include "PathUtils.h"
 
@@ -32,31 +30,24 @@ void ServiceEngine::setupContentPersistence() {
         [engine](const std::string& path) { return engine->indexForPath(path); });
     setContentPersistence(newContentPersistence);
     newContentPersistence->load();
-
-    // Prune content entries whose fileIndex no longer points to a regular file
-    // in the search engine.  This handles accumulated drift from search engine
-    // compactions that remapped indices after the content base file was saved.
-    {
-        const auto indexedIds = contentIndex->getIndexedFileIndices();
-        std::unordered_set<uint32_t> validFileIndices;
-        validFileIndices.reserve(indexedIds.size());
-        for (uint32_t i : indexedIds) {
-            FileRecord rec = engine->getRecord(i);
-            if (rec.type == 1) {
-                validFileIndices.insert(i);
-            }
-        }
-        uint32_t pruned = contentIndex->pruneStaleEntries(validFileIndices);
-        if (pruned > 0) {
-            LOG_INFO("ServiceEngine", "Pruned " << pruned
-                      << " stale content entries after load");
-            // Save the pruned state directly to base file.  WAL isn't attached
-            // yet, so compact() would skip — write the base file instead.
-            contentIndex->saveToFile(basePath);
-        }
-    }
+    const auto overrideSize = contentMaxFileSizeOverride_.load(std::memory_order_acquire);
+    if (overrideSize > 0) contentIndex->setMaxFileSize(overrideSize);
 
     newContentPersistence->attachWAL();
+    const auto maxSize = contentIndex->getMaxFileSize();
+    {
+        std::lock_guard scopeLock(scopeMutationMutex_);
+        if (safeConfig().contentIndexingEnabled) {
+            for (const auto index : contentIndex->getIndexedFileIndices()) {
+                const auto record = engine->getRecord(index);
+                const auto path = contentIndex->indexedFilePath(index);
+                if (record.type == 1 && record.size <= maxSize &&
+                    !path.empty() && contentPathAllowed_(path)) continue;
+                contentIndex->removeFile(index);
+                if (!path.empty()) newContentPersistence->walAppendRemove(index, path);
+            }
+        }
+    }
     if (cfg.automaticMaintenanceEnabled) {
         newContentPersistence->startAutoCompaction(300.0);
     }
@@ -72,6 +63,18 @@ void ServiceEngine::setupContentPersistence() {
 // ═══════════════════════════════════════════════════════
 //  Content indexing (parallel via dispatch_apply)
 // ═══════════════════════════════════════════════════════
+
+void ServiceEngine::setContentMaxFileSize(uint64_t bytes) {
+    const auto previous = contentMaxFileSizeOverride_.exchange(bytes, std::memory_order_acq_rel);
+    auto index = safeContentIndex();
+    if (!index) return;
+    index->setMaxFileSize(bytes);
+    if (auto persistence = safeContentPersistence()) persistence->saveConfiguration();
+    if (previous != bytes && startupCompleted_.load(std::memory_order_acquire) &&
+        safeConfig().contentIndexingEnabled) {
+        requestContentIndexRebuild(index->getExtensions(), bytes);
+    }
+}
 
 void ServiceEngine::startContentIndexing() {
     if (!safeConfig().contentIndexingEnabled) return;
@@ -114,32 +117,12 @@ void ServiceEngine::startContentIndexing() {
         auto indexSnapshot = engine->snapshotForV6();
         const uint32_t total = static_cast<uint32_t>(indexSnapshot.types.size());
         constexpr uint32_t kContentBatchSize = 512;
-        struct FileEntry { uint32_t idx; std::string fullPath; time_t modTime; };
-        auto fileEntries = std::make_shared<std::vector<FileEntry>>();
+        auto fileEntries = std::make_shared<std::vector<std::string>>();
         fileEntries->reserve(kContentBatchSize);
         auto skipped = std::make_shared<std::atomic<uint32_t>>(0);
 
         dispatch_queue_t concurrentQ = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
-        bool hasNetworkRoot = false;
-        auto contentConfig = this->safeConfig();
-        std::vector<std::string> contentRoots = contentConfig.contentRoots;
-        if (contentRoots.empty()) {
-            contentRoots = contentConfig.scanRoots;
-            if (contentRoots.empty()) contentRoots.push_back(contentConfig.scanRoot);
-        }
-        for (const auto& root : contentRoots) {
-            if (PathUtils::isNetworkFilesystem(root)) {
-                hasNetworkRoot = true;
-                break;
-            }
-        }
-        dispatch_semaphore_t networkSlots = nullptr;
-        if (hasNetworkRoot) {
-            // File reads are network RPCs; bound outstanding requests so a
-            // NAS outage cannot create one request per indexed file.
-            networkSlots = dispatch_semaphore_create(4);
-            LOG_INFO("ServiceEngine", "Content indexing on network volume: max 4 concurrent readers");
-        }
+        const size_t maxReaders = contentIndex->getMaxFileSize() > 5 * 1024 * 1024 ? 1 : 4;
         for (uint64_t begin = 0; begin < total; begin += kContentBatchSize) {
             if (this->shuttingDown_.load(std::memory_order_relaxed) ||
                 this->cancelContentIndexing_.load(std::memory_order_relaxed) ||
@@ -152,59 +135,35 @@ void ServiceEngine::startContentIndexing() {
                 auto fullPath = SearchEngine::makeFullPath(
                     indexSnapshot.pathPool.view(indexSnapshot.pathIndices[i]), indexSnapshot.origNamePool.view(i));
                 if (!this->isPathAllowedByConfig(fullPath, true)) continue;
-                fileEntries->push_back({i, std::move(fullPath), static_cast<time_t>(indexSnapshot.modTimes[i])});
+                fileEntries->push_back(std::move(fullPath));
             }
             const auto& entries = *fileEntries;
 
-            dispatch_apply(entries.size(), concurrentQ, ^(size_t i) {
-                if (networkSlots) dispatch_semaphore_wait(networkSlots, DISPATCH_TIME_FOREVER);
-                auto releaseNetworkSlot = [&] {
-                    if (networkSlots) dispatch_semaphore_signal(networkSlots);
-                };
-                if (this->shuttingDown_.load(std::memory_order_relaxed)) {
-                    releaseNetworkSlot();
-                    return;
-                }
-                if (this->cancelContentIndexing_.load(std::memory_order_relaxed)) {
-                    releaseNetworkSlot();
-                    return;
-                }
-                if (this->contentIndexGeneration_.load(std::memory_order_acquire) != myGeneration) {
-                    releaseNetworkSlot();
-                    return;
-                }
+            // Schedule only the readers that can run. Blocking one GCD task
+            // per path on a semaphore can grow the global worker pool.
+            const size_t readers = std::min(maxReaders, entries.size());
+            dispatch_apply(readers, concurrentQ, ^(size_t worker) {
+                for (size_t i = worker; i < entries.size(); i += readers) {
+                    if (this->shuttingDown_.load(std::memory_order_relaxed) ||
+                        this->cancelContentIndexing_.load(std::memory_order_relaxed) ||
+                        this->contentIndexGeneration_.load(std::memory_order_acquire) != myGeneration) return;
 
-                const auto& entry = entries[i];
-                if (this->isVolumeUnmounting(entry.fullPath)) {
-                    releaseNetworkSlot();
-                    return;
-                }
-                auto mappingLease = contentIndex->acquireFileIndexMappingLease();
-                uint32_t fileIndex = engine->indexForPath(entry.fullPath);
-                if (fileIndex == UINT32_MAX) {
-                    releaseNetworkSlot();
-                    return;
-                }
-                auto update = contentIndex->indexFile(fileIndex, entry.fullPath, entry.modTime);
-
-                if (update == ContentIndexUpdate::Upserted && contentPersistence) {
-                    ContentFileInfo info;
-                    if (contentIndex->getFileInfo(fileIndex, info)) {
-                        contentPersistence->walAppendAdd(fileIndex, entry.fullPath, info.contentHash,
-                                                         info.trigrams, info.lastModTime);
+                    const auto& path = entries[i];
+                    if (!this->isPathAllowedByConfig(path, true) || this->isVolumeUnmounting(path)) continue;
+                    auto mappingLease = contentIndex->acquireFileIndexMappingLease();
+                    uint32_t id = engine->indexForPath(path);
+                    if (id == UINT32_MAX) continue;
+                    auto update = contentIndex->indexFile(id, path, engine->getRecord(id).modTime);
+                    if (update != ContentIndexUpdate::Unchanged && contentPersistence) {
+                        contentPersistence->walAppendCurrentFile(id, path);
+                    } else if (update == ContentIndexUpdate::Unchanged && contentIndex->isFileIndexed(id)) {
+                        skipped->fetch_add(1, std::memory_order_relaxed);
                     }
-                } else if (update == ContentIndexUpdate::Removed && contentPersistence) {
-                    contentPersistence->walAppendRemove(fileIndex, entry.fullPath);
-                } else if (update == ContentIndexUpdate::Unchanged && contentIndex->isFileIndexed(fileIndex)) {
-                    skipped->fetch_add(1, std::memory_order_relaxed);
                 }
-
-                releaseNetworkSlot();
             });
             // Progress counts visited metadata records, including filtered files.
             if (this->onContentIndexProgress) this->onContentIndexProgress(end, total);
         }
-        if (networkSlots) dispatch_release(networkSlots);
 
         auto contentElapsed = std::chrono::duration<double>(
             std::chrono::steady_clock::now() - contentStart).count();
@@ -218,7 +177,8 @@ void ServiceEngine::startContentIndexing() {
             this->isContentIndexing_.store(false, std::memory_order_release);
         }
 
-        if (this->onContentIndexComplete) {
+        if (this->contentIndexGeneration_.load(std::memory_order_acquire) == myGeneration &&
+            this->safeConfig().contentIndexingEnabled && this->onContentIndexComplete) {
             this->onContentIndexComplete(totalIndexed);
         }
         dispatch_group_leave(this->contentIndexingGroup_);
@@ -300,6 +260,16 @@ void ServiceEngine::rebuildContentIndexOnMutationQueue(
     if (!ensureInstanceLock(safeConfig())) return;
     auto contentIndex = safeContentIndex();
     if (!contentIndex) return;
+    contentMaxFileSizeOverride_.store(maxFileSize, std::memory_order_release);
+    const auto cachePath = safeConfig().cachePath;
+    fs::create_directories(cachePath);
+    auto configOnly = std::make_shared<ContentIndex>();
+    configOnly->setExtensions(extensions);
+    configOnly->setMaxFileSize(maxFileSize);
+    ContentIndexPersistence configuration(configOnly, cachePath + "/content_index.bin", cachePath + "/content_index.wal");
+    if (!configuration.saveConfiguration()) {
+        LOG_ERROR("ServiceEngine", "Failed to persist content configuration");
+    }
     if (!safeConfig().contentIndexingEnabled) {
         contentIndex->setExtensions(extensions);
         contentIndex->setMaxFileSize(maxFileSize);
@@ -361,8 +331,11 @@ void ServiceEngine::rebuildContentIndexOnMutationQueue(
         }
     }
 
-    // Re-setup persistence and re-index
+    // Re-setup persistence and re-index. Content-only roots need their own
+    // metadata scan when they were absent from a previously loaded cache.
     setupContentPersistence();
+    const auto cfg = safeConfig();
+    for (const auto& root : cfg.contentRoots) rescanSubtree(root);
     startContentIndexing();
 }
 
@@ -447,7 +420,7 @@ void ServiceEngine::clearContentIndexOnMutationQueue() {
 
 void ServiceEngine::updateContentForPath(
     const std::string& fullPath, bool removed,
-    std::shared_ptr<SearchEngine> engine)
+    std::shared_ptr<SearchEngine> engine, const timespec* observedChangeTime, bool forceRead)
 {
     if (!safeConfig().contentIndexingEnabled) return;
     if (!removed && !isPathAllowedByConfig(fullPath, true)) return;
@@ -457,9 +430,8 @@ void ServiceEngine::updateContentForPath(
     if (!engine || !contentIndex) return;
 
     auto contentPersistence = safeContentPersistence();
-    auto mappingLease = contentIndex->acquireFileIndexMappingLease();
-
     if (removed) {
+        // The event batch holds the exclusive mapping lock until metadata is updated.
         uint32_t fileIndex = engine->indexForPath(fullPath);
         if (fileIndex != UINT32_MAX && contentIndex->isFileIndexed(fileIndex)) {
             contentIndex->removeFile(fileIndex);
@@ -468,21 +440,16 @@ void ServiceEngine::updateContentForPath(
             }
         }
     } else {
+        auto mappingLease = contentIndex->acquireFileIndexMappingLease();
         uint32_t fileIndex = engine->indexForPath(fullPath);
         if (fileIndex != UINT32_MAX) {
             time_t modTime = 0;
             engine->forEachRecordWithPath({fileIndex}, [&](uint32_t, const FileRecord& r, const std::string&) {
                 modTime = r.modTime;
             });
-            auto update = contentIndex->indexFile(fileIndex, fullPath, modTime);
-            if (update == ContentIndexUpdate::Upserted && contentPersistence) {
-                ContentFileInfo info;
-                if (contentIndex->getFileInfo(fileIndex, info)) {
-                    contentPersistence->walAppendAdd(fileIndex, fullPath, info.contentHash,
-                                                     info.trigrams, info.lastModTime);
-                }
-            } else if (update == ContentIndexUpdate::Removed && contentPersistence) {
-                contentPersistence->walAppendRemove(fileIndex, fullPath);
+            auto update = contentIndex->indexFile(fileIndex, fullPath, modTime, observedChangeTime, forceRead);
+            if (update != ContentIndexUpdate::Unchanged && contentPersistence) {
+                contentPersistence->walAppendCurrentFile(fileIndex, fullPath);
             }
         }
     }

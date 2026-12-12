@@ -24,15 +24,15 @@
     };
     for (int attempt = 0; attempt < 3; ++attempt) {
         if (cancel()) return @[];
-        uint64_t contentGeneration = contentIndex->mappingGeneration();
-        if ((contentGeneration & 1U) != 0) continue;
+        auto contentGeneration = contentIndex->waitForStableMapping(cancel);
+        if (!contentGeneration) break;
         uint64_t generation = engine->compactionGeneration();
         auto matches = contentIndex->query(key, maxResults,
             [service](uint32_t, std::string& fullPath) {
                 if (fullPath.empty()) return false;
                 return service->isContentPathAllowed(fullPath);
             }, cancel);
-        if (contentIndex->mappingGeneration() != contentGeneration) continue;
+        if (contentIndex->mappingGeneration() != *contentGeneration) continue;
         if (matches.empty()) {
             if (engine->compactionGeneration() == generation) return @[];
             continue;
@@ -66,7 +66,7 @@
                             fileType:record.type]];
             });
         if (cancel()) return @[];
-        if (stable && contentIndex->mappingGeneration() == contentGeneration) break;
+        if (stable && contentIndex->mappingGeneration() == *contentGeneration) break;
         results = nil;
     }
     if (!results) {
@@ -94,10 +94,7 @@
 }
 
 - (void)setContentMaxFileSize:(uint64_t)bytes {
-    auto contentIndex = _serviceEngine->safeContentIndex();
-    if (contentIndex) {
-        contentIndex->setMaxFileSize(bytes);
-    }
+    _serviceEngine->setContentMaxFileSize(bytes);
 }
 
 - (uint32_t)contentIndexedFileCount {

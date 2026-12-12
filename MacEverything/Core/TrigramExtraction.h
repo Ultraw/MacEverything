@@ -27,7 +27,7 @@ inline std::vector<Trigram> extractByteTrigrams(std::string_view text) {
     // Filenames, paths, and search terms are normally short. Keeping their
     // trigrams contiguous and sorting locally is cheaper than touching the
     // 2 MiB global bitmap at effectively random offsets.
-    constexpr size_t kLocalDedupMaxBytes = 512;
+    constexpr size_t kLocalDedupMaxBytes = 4096;
     if (text.size() <= kLocalDedupMaxBytes) {
         for (size_t i = 2; i < text.size(); ++i) {
             const uint8_t c = lowerAsciiByte(static_cast<unsigned char>(text[i]));
@@ -40,20 +40,15 @@ inline std::vector<Trigram> extractByteTrigrams(std::string_view text) {
         return result;
     }
 
-    // Large content uses a thread-local bitmap. Only touched bits are cleared,
-    // so reset cost remains proportional to the number of unique trigrams.
-    static constexpr size_t kBitmapSize = 1 << 24;
-    thread_local std::vector<bool> seen(kBitmapSize, false);
-    thread_local std::vector<Trigram> dirty;
-    for (Trigram trigram : dirty) seen[trigram] = false;
-    dirty.clear();
-
+    // Bound scratch lifetime to this read. GCD may reuse a reader thread
+    // for unrelated work long after content indexing has finished.
+    constexpr size_t kBitmapSize = 1 << 24;
+    std::vector<bool> seen(kBitmapSize, false);
     for (size_t i = 2; i < text.size(); ++i) {
         const uint8_t c = lowerAsciiByte(static_cast<unsigned char>(text[i]));
         const Trigram trigram = ContentIndex::makeTrigram(a, b, c);
         if (!seen[trigram]) {
             seen[trigram] = true;
-            dirty.push_back(trigram);
             result.push_back(trigram);
         }
         a = b;

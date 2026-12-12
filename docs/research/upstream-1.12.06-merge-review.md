@@ -51,3 +51,5 @@
 - [集中功能提交 b0fe4e2](https://github.com/ying-zhang/MacEverything/commit/b0fe4e29e66df159baf7ab891eaa3c2f0bdbde47)
 - [SMB 轮询保留未变化内容](https://github.com/ying-zhang/MacEverything/blob/v1.12.06/docs/changelog/159-smb-content-reconciliation.md)
 - [短词内容查询与卷事件](https://github.com/ying-zhang/MacEverything/blob/v1.12.06/docs/changelog/164-short-content-queries-and-volume-events.md)
+
+本轮已移植 SMB/NAS 内容修复及独立目录和排除项。[实现与内存复测](../changelog/167-nas-content-scopes.md)

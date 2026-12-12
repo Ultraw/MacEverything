@@ -60,6 +60,720 @@ static void writeVolumeKindFile(const fs::path& file, const std::string& kind,
 static void runReviewRegressionTests() {
     std::cout << "\n=== Part 78: Review Regression Tests ===\n";
 
+    // Network polling uses subtree rescans even when no file changed. Such
+    // scans must preserve IDs and content, including while content indexing is
+    // still catching up. The same path is exercised locally for deterministic CI.
+    {
+        const auto cache = fs::temp_directory_path() /
+            ("maceverything_content_reconcile_" + std::to_string(getpid()));
+        const auto root = cache / "files";
+        const auto subtree = root / "collection";
+        const auto sibling = root / "neighbor";
+        fs::remove_all(cache);
+        fs::create_directories(subtree);
+        fs::create_directories(sibling);
+        for (int i = 0; i < 64; ++i) {
+            std::ofstream(subtree / ("sample-" + std::to_string(i) + ".txt")) << "stablemarker original text";
+        }
+        std::ofstream(sibling / "outside.txt") << "outsidecontentmarker";
+        ServiceConfig config;
+        config.scanRoots = {root.string()};
+        config.cachePath = (cache / "index").string();
+        config.realtimeMonitoring = false;
+        config.contentIndexingEnabled = true;
+        config.automaticMaintenanceEnabled = false;
+        ServiceEngine service(config);
+        service.safeContentIndex()->setExtensions({"txt"});
+        std::atomic<bool> contentReady{false};
+        service.onContentIndexComplete = [&](uint32_t) { contentReady = true; };
+        const bool ready = startReviewService(service);
+        auto content = service.safeContentIndex();
+        auto engine = service.safeEngine();
+        auto waitCount = [&](uint32_t expected) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while (std::chrono::steady_clock::now() < deadline) {
+                if (content && content->indexedFileCount() == expected && contentReady.load()) return true;
+                CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, true);
+            }
+            return false;
+        };
+        auto rescan = [&] {
+            std::atomic<bool> done{false};
+            service.rescanSubtree(subtree.string(), [&] { done = true; });
+            return waitForMainFlag(done, 10);
+        };
+        check(ready && waitCount(65), "Review: content reconciliation fixture indexes all text files");
+        const auto sample = (subtree / "sample-0.txt").string();
+        const uint32_t stableIndex = engine->indexForPath(sample);
+        const uint32_t recordCount = engine->recordCount();
+        const auto mappingGeneration = content->mappingGeneration();
+        const auto contentWal = service.safeContentPersistence()->walPath();
+        const auto walSize = fs::file_size(contentWal);
+        bool noOpScans = true;
+        for (int i = 0; i < 3; ++i) {
+            noOpScans = rescan() && engine->indexForPath(sample) == stableIndex &&
+                engine->recordCount() == recordCount && content->indexedFileCount() == 65 &&
+                content->mappingGeneration() == mappingGeneration && noOpScans;
+        }
+        check(noOpScans, "Review: repeated unchanged rescans preserve content, record IDs and mapping generation");
+        check(fs::file_size(contentWal) == walSize, "Review: unchanged rescans do not rewrite the content WAL");
+        check(engine->indexForPath(subtree.string()) != UINT32_MAX,
+              "Review: incremental reconciliation retains the subtree root record");
+
+        ContentFileInfo originalInfo;
+        check(content->getFileInfo(stableIndex, originalInfo), "Review: failed read fixture has original postings");
+        std::ofstream(sample, std::ios::app) << " transientrecoverymarker";
+        content->setFileReaderForTests([](char* data, size_t size, FILE* handle) {
+            return fread(data, 1, size / 2, handle);
+        });
+        service.queueWatcherEventsForTests({{sample, kFSEventStreamEventFlagItemModified}});
+        ContentFileInfo afterFailure;
+        check(drainReviewMutations(service, root) && engine->indexForPath(sample) == stableIndex &&
+              content->getFileInfo(stableIndex, afterFailure) &&
+              afterFailure.contentHash == originalInfo.contentHash && afterFailure.needsRead,
+              "Review: file events preserve prior content and mark short reads for retry");
+        const auto retryWalSize = fs::file_size(contentWal);
+        const auto retryEntries = ContentIndexWAL::readAll(contentWal);
+        check(retryWalSize > walSize && !retryEntries.empty() &&
+              retryEntries.back().op == ContentIndexWAL::Entry::Add &&
+              retryEntries.back().fullPath == sample && retryEntries.back().lastModTime == 0 &&
+              retryEntries.back().contentHash == originalInfo.contentHash,
+              "Review: the WAL records the retry alongside the prior content postings");
+        auto replayed = std::make_shared<ContentIndex>();
+        replayed->setExtensions({"txt"});
+        ContentIndexPersistence replay(replayed, contentWal + ".no-base", contentWal);
+        const auto allow = [](uint32_t, std::string&) { return true; };
+        check(replay.load() &&
+              replayed->indexFile(stableIndex, sample, originalInfo.lastModTime) == ContentIndexUpdate::Upserted &&
+              replayed->query("transientrecoverymarker", 1, allow).size() == 1,
+              "Review: WAL replay retries content even without a newer timestamp observation");
+        std::ofstream(sample, std::ios::app) << " anotherchange";
+        content->setFileReaderForTests([](char*, size_t, FILE*) -> size_t {
+            errno = EIO;
+            return 0;
+        });
+        check(rescan() && engine->indexForPath(sample) == stableIndex &&
+              content->getFileInfo(stableIndex, afterFailure) && afterFailure.contentHash == originalInfo.contentHash &&
+              fs::file_size(contentWal) == retryWalSize,
+              "Review: a repeated I/O failure preserves prior content without duplicating the retry record");
+        content->setFileReaderForTests(nullptr);
+        check(rescan() && content->query("transientrecoverymarker", 1,
+              [](uint32_t, std::string&) { return true; }).size() == 1,
+              "Review: a later complete rescan makes new contents searchable");
+
+        // A size change must refresh content even if the timestamp is preserved.
+        const auto changed = subtree / "sample-1.txt";
+        const auto oldTime = fs::last_write_time(changed);
+        std::ofstream(changed) << "replacementcontentmarker with a different byte length";
+        fs::last_write_time(changed, oldTime);
+        fs::remove(subtree / "sample-2.txt");
+        std::ofstream(subtree / "arrived.txt") << "arrivedcontentmarker";
+        check(rescan() && content->indexedFileCount() == 65,
+              "Review: reconciliation applies add/update/delete without clearing unchanged content");
+        check(engine->indexForPath(sample) == stableIndex && content->isFileIndexed(stableIndex),
+              "Review: changing neighboring files preserves unchanged content IDs");
+        auto query = [&](const std::string& keyword) {
+            return content->query(keyword, 10, [](uint32_t, std::string& path) { return !path.empty(); });
+        };
+        check(query("replacementcontentmarker").size() == 1 && query("arrivedcontentmarker").size() == 1,
+              "Review: new and changed text is searchable after reconciliation");
+        check(query("outsidecontentmarker").size() == 1,
+              "Review: subtree reconciliation preserves content outside its prefix");
+        check(engine->indexForPath((subtree / "sample-2.txt").string()) == UINT32_MAX,
+              "Review: reconciliation removes truly deleted files");
+
+        const auto original = fs::last_write_time(sample);
+        std::ofstream(sample) << "updatedtoken original text";
+        fs::last_write_time(sample, original);
+        check(rescan() && engine->indexForPath(sample) == stableIndex &&
+              query("updatedtoken").size() == 1,
+              "Review: same-size edit with restored mtime refreshes content without replacing the record");
+        service.shutdown();
+        fs::remove_all(cache);
+    }
+
+    {
+        const auto base = fs::temp_directory_path() /
+            ("maceverything_optional_content_" + std::to_string(getpid()));
+        const auto names = base / "names";
+        const auto system = names / "Library" / "Caches";
+        const auto offline = base / "offline";
+        fs::remove_all(base);
+        fs::create_directories(system);
+        std::ofstream(names / "local-search.txt") << "local search contents";
+        std::ofstream(system / "system-content-only.txt") << "systemcontenttoken";
+        ServiceConfig config;
+        config.scanRoots = {names.string()};
+        config.cachePath = (base / "index").string();
+        config.realtimeMonitoring = false;
+        config.automaticMaintenanceEnabled = false;
+        {
+            ServiceEngine service(config);
+            service.safeContentIndex()->setExtensions({"txt"});
+            std::atomic<bool> done{false};
+            service.startIncremental([&](uint32_t, bool) { done = true; });
+            check(waitForMainFlag(done, 10) && engineHasFileName(service, "local-search", "local-search.txt"),
+                  "Review: filesystem fixture has a filename cache before adding content roots");
+            service.shutdown();
+        }
+        config.contentRootsUseMainIndex = false;
+        config.contentRoots = {offline.string(), system.string()};
+        {
+            ServiceEngine service(config);
+            std::atomic<bool> done{false};
+            std::atomic<bool> indexed{false};
+            std::atomic<bool> failed{false};
+            service.onStartupFailed = [&](const std::string&) { failed = true; };
+            service.onContentIndexComplete = [&](uint32_t) { indexed = true; };
+            service.startIncremental([&](uint32_t, bool) { done = true; });
+            check(waitForMainFlag(done, 10) && !failed &&
+                  engineHasFileName(service, "local-search", "local-search.txt"),
+                  "Review: an offline content-only root after a signature change keeps filename search available");
+            auto engine = service.safeEngine();
+            auto query = [&](const std::string& keyword) {
+                return service.safeContentIndex()->query(keyword, 10,
+                    [](uint32_t, std::string& path) { return !path.empty(); });
+            };
+            const auto systemIndex = engine->indexForPath((system / "system-content-only.txt").string());
+            check(waitForMainFlag(indexed, 10) && systemIndex != UINT32_MAX &&
+                  query("systemcontenttoken").size() == 1 &&
+                  engine->query("system-content-only", 10).empty() &&
+                  engine->query(system.string() + "/", 10).empty(),
+                  "Review: explicit content scope does not expose system files in filename or directory queries");
+            auto recent = engine->recentIndices(20);
+            check(std::find(recent.begin(), recent.end(), systemIndex) == recent.end(),
+                  "Review: recent filenames also honor system scope");
+            std::atomic<bool> rebuilt{false};
+            service.rebuildIndex([&](uint32_t count, bool didScan) {
+                rebuilt = didScan && count > 0;
+            });
+            check(waitForMainFlag(rebuilt, 10) && !failed &&
+                  engineHasFileName(service, "local-search", "local-search.txt"),
+                  "Review: an offline independent content root does not block a filename rebuild");
+            fs::create_directories(offline);
+            std::ofstream(offline / "returned.txt") << "returnedcontenttoken";
+            std::atomic<bool> rescanned{false};
+            service.rescanSubtree(offline.string(), [&] { rescanned = true; });
+            check(waitForMainFlag(rescanned, 10) && query("returnedcontenttoken").size() == 1,
+                  "Review: a deferred content root can be indexed when it returns");
+            service.shutdown();
+        }
+        fs::remove_all(base);
+    }
+
+    {
+        const auto base = fs::temp_directory_path() /
+            ("maceverything_content_size_reload_" + std::to_string(getpid()));
+        fs::remove_all(base);
+        fs::create_directories(base / "files");
+        std::ofstream(base / "files" / "large.txt") << "largesizeprobe " << std::string(600 * 1024, 'x');
+        std::ofstream(base / "files" / "small.txt") << "smallsizeprobe";
+        ServiceConfig config;
+        config.scanRoots = {(base / "files").string()};
+        config.cachePath = (base / "index").string();
+        config.realtimeMonitoring = false;
+        config.automaticMaintenanceEnabled = false;
+        for (auto maxSize : {1024 * 1024, 512 * 1024, 512 * 1024}) {
+            ServiceEngine service(config);
+            service.safeContentIndex()->setExtensions({"txt"});
+            service.setContentMaxFileSize(maxSize);
+            std::atomic<bool> done{false};
+            service.onContentIndexComplete = [&](uint32_t) { done = true; };
+            service.startIncremental([](uint32_t, bool) {});
+            const bool allowLarge = maxSize > 512 * 1024;
+            auto query = [&](const std::string& keyword) {
+                return service.safeContentIndex()->query(keyword, 10,
+                    [](uint32_t, std::string& path) { return !path.empty(); });
+            };
+            check(waitForMainFlag(done, 15) &&
+                  service.safeContentIndex()->indexedFileCount() == (allowLarge ? 2 : 1) &&
+                  query("largesizeprobe").size() == (allowLarge ? 1 : 0) &&
+                  query("smallsizeprobe").size() == 1,
+                  "Review: size limit on startup prunes cached oversize files and persists the removal");
+            service.shutdown();
+        }
+        fs::remove_all(base);
+    }
+
+    // A configuration change at the end of the first scan must reconcile
+    // the new content roots after the startup handoff.
+    {
+        const auto base = fs::temp_directory_path() /
+            ("maceverything_startup_content_change_" + std::to_string(getpid()));
+        const auto names = base / "names";
+        const auto oldRoot = base / "old";
+        const auto newRoot = base / "new";
+        fs::remove_all(base);
+        for (const auto& root : {names, oldRoot, newRoot}) fs::create_directories(root);
+        std::ofstream(names / "filename.txt") << "name marker";
+        std::ofstream(oldRoot / "old.txt") << "old content marker";
+        std::ofstream(newRoot / "new.txt") << "new content marker";
+        ServiceConfig config;
+        config.scanRoots = {names.string()};
+        config.contentRootsUseMainIndex = false;
+        config.contentRoots = {oldRoot.string()};
+        config.cachePath = (base / "cache").string();
+        config.realtimeMonitoring = false;
+        config.automaticMaintenanceEnabled = false;
+        ServiceEngine service(config);
+        service.safeContentIndex()->setExtensions({"txt"});
+        config.contentRoots = {newRoot.string()};
+        std::atomic<bool> changed{false};
+        service.startFullScan([&](uint32_t, bool success) {
+            if (!success) return;
+            service.updateConfig(config);
+            changed.store(true, std::memory_order_release);
+        });
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (service.deferredDrainCountForTests() == 0 && std::chrono::steady_clock::now() < deadline) {
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, true);
+        }
+        check(changed.load(std::memory_order_acquire) && drainReviewMutations(service, names) &&
+              service.safeEngine()->indexForPath((oldRoot / "old.txt").string()) == UINT32_MAX &&
+              service.safeContentIndex()->query("new content marker", 1,
+                  [](uint32_t, std::string& path) { return !path.empty(); }).size() == 1,
+              "Review: changing content roots on first scan reconciles the published index");
+        service.shutdown();
+        fs::remove_all(base);
+    }
+
+    // An absent nested content root must not prevent reconciliation of its parent.
+    {
+        const auto base = fs::temp_directory_path() /
+            ("maceverything_missing_nested_content_" + std::to_string(getpid()));
+        const auto names = base / "files";
+        const auto texts = names / "notes";
+        fs::remove_all(base);
+        fs::create_directories(names);
+        std::ofstream(names / "old-file.txt") << "old file";
+        ServiceConfig config;
+        config.scanRoots = {names.string()};
+        config.contentRoots = {texts.string()};
+        config.contentRootsUseMainIndex = false;
+        config.cachePath = (base / "cache").string();
+        config.realtimeMonitoring = false;
+        config.automaticMaintenanceEnabled = false;
+        ServiceEngine service(config);
+        service.safeContentIndex()->setExtensions({"txt"});
+        check(startReviewService(service) && engineHasFileName(service, "old-file", "old-file.txt"),
+              "Review: a missing nested content root permits initial filename scan");
+
+        fs::remove(names / "old-file.txt");
+        std::ofstream(names / "new-file.txt") << "new file";
+        auto rescan = [&] {
+            auto done = std::make_shared<std::atomic<bool>>(false);
+            service.rescanSubtree(names.string(), [done] { done->store(true); });
+            return waitForMainFlag(*done, 10);
+        };
+        check(rescan() && engineHasFileName(service, "new-file", "new-file.txt") &&
+              !engineHasFileName(service, "old-file", "old-file.txt"),
+              "Review: parent rescan updates siblings while an optional nested content root is absent");
+
+        fs::create_directories(texts);
+        std::ofstream(texts / "note.txt") << "returnednestedcontentmarker";
+        check(rescan() && service.safeContentIndex()->query("returnednestedcontentmarker", 10,
+              [](uint32_t, std::string& path) { return !path.empty(); }).size() == 1,
+              "Review: parent rescan indexes contents when the nested root returns");
+        auto engine = service.safeEngine();
+        const auto notePath = (texts / "note.txt").string();
+        const auto noteIndex = engine->indexForPath(notePath);
+        const auto parked = base / "parked-notes";
+        fs::rename(texts, parked);
+        std::ofstream(names / "offline-sibling.txt") << "offline sibling";
+        check(rescan() && noteIndex != UINT32_MAX && engine->indexForPath(notePath) == noteIndex &&
+              service.safeContentIndex()->isFileIndexed(noteIndex) &&
+              engineHasFileName(service, "offline-sibling", "offline-sibling.txt"),
+              "Review: an unavailable nested content root keeps cached postings while siblings reconcile");
+        fs::rename(parked, texts);
+        fs::remove(notePath);
+        check(rescan() && engine->indexForPath(notePath) == UINT32_MAX &&
+              service.safeContentIndex()->indexedFileCount() == 0,
+              "Review: a returning content root reconciles deletions");
+        service.shutdown();
+        fs::remove_all(base);
+    }
+
+    // Old content cache entries can still resolve to a valid filename record
+    // after the content scope changes between launches.
+    {
+        const auto base = fs::temp_directory_path() /
+            ("maceverything_stale_content_scope_" + std::to_string(getpid()));
+        const auto names = base / "files";
+        const auto texts = names / "notes";
+        const auto cache = base / "cache";
+        fs::remove_all(base);
+        fs::create_directories(texts);
+        fs::create_directories(cache);
+        const auto excludedPath = (names / "filename-only.txt").string();
+        std::ofstream(excludedPath) << "stalecontentmarker";
+        std::ofstream(texts / "indexed.txt") << "activecontentmarker";
+        ContentIndex seed;
+        seed.setExtensions({"txt"});
+        seed.indexFile(0, excludedPath);
+        check(seed.saveToFile((cache / "content_index.bin").string()),
+              "Review: seed the content cache with a file now outside the content scope");
+
+        ServiceConfig config;
+        config.scanRoots = {names.string()};
+        config.contentRoots = {texts.string()};
+        config.contentRootsUseMainIndex = false;
+        config.cachePath = cache.string();
+        config.realtimeMonitoring = false;
+        config.automaticMaintenanceEnabled = false;
+        ServiceEngine service(config);
+        auto indexed = std::make_shared<std::atomic<bool>>(false);
+        service.onContentIndexComplete = [indexed](uint32_t) { indexed->store(true); };
+        check(startReviewService(service) && waitForMainFlag(*indexed, 10) &&
+              engineHasFileName(service, "filename-only", "filename-only.txt") &&
+              service.safeContentIndex()->indexedFileCount() == 1 &&
+              !service.safeContentIndex()->isFileIndexed(service.safeEngine()->indexForPath(excludedPath)),
+              "Review: startup removes stale content postings without removing filename metadata");
+        service.shutdown();
+        fs::remove_all(base);
+    }
+
+    // A custom content root must work even when filename roots do not cover it.
+    {
+        const auto base = fs::temp_directory_path() /
+            ("maceverything_independent_content_" + std::to_string(getpid()));
+        const auto names = base / "names";
+        const auto texts = base / "texts";
+        const auto added = base / "later";
+        fs::remove_all(base);
+        fs::create_directories(names);
+        fs::create_directories(texts);
+        fs::create_directories(added);
+        std::ofstream(names / "filename-only.txt") << "outsidecontentmarker2025";
+        std::ofstream(texts / "notes.txt") << "archivemarker 2025";
+        std::ofstream(added / "later.txt") << "latermarker 2025";
+        ServiceConfig config;
+        config.scanRoots = {names.string()};
+        config.contentRoots = {texts.string()};
+        config.cachePath = (base / "cache").string();
+        config.realtimeMonitoring = false;
+        config.automaticMaintenanceEnabled = false;
+        {
+        ServiceEngine service(config);
+        service.safeContentIndex()->setExtensions({"txt"});
+        std::atomic<bool> contentDone{false};
+        service.onContentIndexComplete = [&](uint32_t) { contentDone = true; };
+        check(startReviewService(service) && waitForMainFlag(contentDone, 10),
+              "Review: startup indexes a content root outside filename roots");
+        auto query = [&](const std::string& keyword) {
+            return service.safeContentIndex()->query(keyword, 10,
+                [&](uint32_t, std::string& path) { return service.isContentPathAllowed(path); });
+        };
+        check(query("2025").size() == 1 && query("outsidecontentmarker2025").empty(),
+              "Review: independent content scope finds text without broadening content coverage");
+        auto engine = service.safeEngine();
+        check(engine->query("notes").empty() && engine->query("ext:txt", 1).size() == 1 &&
+              engine->getRecord(engine->query("ext:txt", 1).front()).name == "filename-only.txt",
+              "Review: content-only metadata is filtered before filename result limits");
+        check(engine->query(texts.string() + "/*").empty(),
+              "Review: directory-list queries respect filename scope");
+        bool recentScoped = true;
+        for (auto index : engine->recentIndices(200)) {
+            recentScoped = recentScoped && engine->getRecord(index).name != "notes.txt";
+        }
+        check(recentScoped, "Review: recent files exclude content-only directories");
+        config.contentRoots.push_back(added.string());
+        service.updateConfig(config);
+        check(drainReviewMutations(service, names) && query("2025").size() == 2,
+              "Review: adding a content-only directory at runtime discovers its files");
+        std::ofstream(texts / "notes.txt") << "updatedarchivemarker 2026";
+        service.queueWatcherEventsForTests({
+            {(texts / "notes.txt").string(), kFSEventStreamEventFlagItemModified}
+        });
+        check(drainReviewMutations(service, names) && query("updatedarchivemarker").size() == 1,
+              "Review: watcher updates are accepted outside filename roots");
+        config.contentRoots = {added.string()};
+        service.updateConfig(config);
+        check(drainReviewMutations(service, names) && query("updatedarchivemarker").empty(),
+              "Review: narrowing content roots immediately excludes the previous scope");
+        check(engine->indexForPath((texts / "notes.txt").string()) == UINT32_MAX,
+              "Review: narrowing content scope removes orphaned metadata immediately");
+        // Shared records must remain when the same directory is a filename root.
+        config.scanRoots.push_back(added.string());
+        config.contentIndexingEnabled = false;
+        service.updateConfig(config);
+        check(drainReviewMutations(service, names) && engineHasFileName(service, "later", "later.txt"),
+              "Review: disabling content preserves overlapping filename roots");
+        config.scanRoots = {names.string()};
+        config.contentIndexingEnabled = true;
+        service.updateConfig(config);
+        check(drainReviewMutations(service, names), "Review: restoring independent scope completes");
+        service.shutdown();
+        }
+        // Cached startup must retain independent content roots as well.
+        {
+            ServiceEngine restored(config);
+            std::atomic<bool> done{false};
+            restored.startIncremental([&](uint32_t, bool) { done = true; });
+            const bool loaded = waitForMainFlag(done, 15);
+            check(loaded && restored.safeEngine()->indexForPath((added / "later.txt").string()) != UINT32_MAX &&
+                  !engineHasFileName(restored, "later", "later.txt"),
+                  "Review: cached startup retains content metadata without exposing it to filename queries");
+            config.contentIndexingEnabled = false;
+            restored.updateConfig(config);
+            check(drainReviewMutations(restored, names) &&
+                  restored.safeEngine()->indexForPath((added / "later.txt").string()) == UINT32_MAX,
+                  "Review: disabling content removes content-only metadata");
+            restored.shutdown();
+        }
+        fs::remove_all(base);
+    }
+
+
+    // A large content-only recent set must not crowd out the filename cache.
+    {
+        SearchEngine engine;
+        std::vector<FileRecord> records;
+        records.push_back({"scope-note.txt", "/names", 1, 10, 1});
+        for (int i = 0; i < 240; ++i) {
+            records.push_back({"scope-note-" + std::to_string(i) + ".txt", "/content", 1, 10, 100 + i});
+        }
+        engine.loadRecords(std::move(records));
+        engine.setFilenameScope({"/names"}, {});
+        auto recent = engine.recentIndices(1);
+        check(recent.size() == 1 && engine.getRecord(recent[0]).path == "/names",
+              "Review: content-only files cannot fill the filename recent cache");
+        for (const auto& query : {"scope-note", "ext:txt", "size:>0", "type:file"}) {
+            auto result = engine.query(query, 1);
+            check(result.size() == 1 && engine.getRecord(result[0]).path == "/names",
+                  "Review: filename visibility precedes limits in term and SIMD filter queries");
+        }
+        engine.removeByPath("/content/scope-note-0.txt");
+        engine.compactRecords();
+        recent = engine.recentIndices(1);
+        check(recent.size() == 1 && engine.getRecord(recent[0]).path == "/names",
+              "Review: compaction preserves scoped recent-file cache");
+    }
+
+    // Persist settings through the real service rebuild/shutdown/load path,
+    // including empty WALs and a newer runtime maximum over an older base.
+    {
+        const auto base = fs::temp_directory_path() /
+            ("maceverything_content_config_lifecycle_" + std::to_string(getpid()));
+        fs::remove_all(base); fs::create_directories(base / "files");
+        std::ofstream(base / "files" / "sample.txt") << "configuration persistence marker";
+        ServiceConfig config;
+        config.scanRoots = {(base / "files").string()};
+        config.cachePath = (base / "cache").string();
+        config.realtimeMonitoring = false; config.automaticMaintenanceEnabled = false;
+        {
+            ServiceEngine service(config);
+            service.safeContentIndex()->setExtensions({"txt"});
+            std::atomic<bool> done{false};
+            service.onContentIndexComplete = [&](uint32_t) { done = true; };
+            check(startReviewService(service) && waitForMainFlag(done, 10),
+                  "Review: configuration lifecycle starts with indexed text");
+            done = false;
+            service.requestContentIndexRebuild({}, 5 * 1024 * 1024);
+            check(waitForMainFlag(done, 10) && service.safeContentIndex()->getExtensions().empty() &&
+                  service.safeContentIndex()->indexedFileCount() == 0,
+                  "Review: an empty type list sent through the API rebuild path clears the index");
+            check(fs::exists(base / "cache" / "content_index.bin.config"),
+                  "Review: empty type configuration is durable before shutdown");
+            service.shutdown();
+        }
+        {
+            ServiceEngine service(config);
+            service.setContentMaxFileSize(20 * 1024 * 1024);
+            std::atomic<bool> done{false};
+            service.onContentIndexComplete = [&](uint32_t) { done = true; };
+            service.startIncremental([](uint32_t, bool) {});
+            check(waitForMainFlag(done, 15) &&
+                  service.safeContentIndex()->getExtensions().empty() &&
+                  service.safeContentIndex()->indexedFileCount() == 0,
+                  "Review: service restart preserves deliberate empty types");
+            check(service.safeContentIndex()->getMaxFileSize() == 20 * 1024 * 1024,
+                  "Review: older base cannot overwrite runtime maximum size");
+            config.contentIndexingEnabled = false;
+            service.updateConfig(config);
+            check(drainReviewMutations(service, base / "files"), "Review: disabled service drains content work");
+            service.rebuildContentIndex({"unmatchedcustom"}, 512 * 1024);
+            service.shutdown();
+        }
+        {
+            ServiceEngine service(config);
+            check(service.safeContentIndex()->getExtensions() == std::vector<std::string>{"unmatchedcustom"} &&
+                  service.safeContentIndex()->getMaxFileSize() == 512 * 1024,
+                  "Review: custom types and size survive restart while content indexing is disabled");
+            service.shutdown();
+        }
+        fs::remove_all(base);
+    }
+
+    // Disable from a progress callback while the batch is definitely running.
+    {
+        const auto base = fs::temp_directory_path() /
+            ("maceverything_content_cancel_" + std::to_string(getpid()));
+        fs::remove_all(base); fs::create_directories(base / "files");
+        for (int i = 0; i < 650; ++i) {
+            std::ofstream(base / "files" / ("sample-" + std::to_string(i) + ".txt")) << "cancellation marker";
+        }
+        ServiceConfig config;
+        config.scanRoots = {(base / "files").string()}; config.cachePath = (base / "cache").string();
+        config.realtimeMonitoring = false; config.automaticMaintenanceEnabled = false;
+        ServiceEngine service(config);
+        service.safeContentIndex()->setExtensions({"txt"});
+        std::atomic<bool> disabled{false};
+        std::atomic<int> completions{0};
+        service.onContentIndexProgress = [&](uint64_t, uint64_t) {
+            if (!disabled.exchange(true)) {
+                auto off = config; off.contentIndexingEnabled = false;
+                service.updateConfig(off);
+            }
+        };
+        service.onContentIndexComplete = [&](uint32_t) { ++completions; };
+        check(startReviewService(service) && waitForMainFlag(disabled, 10),
+              "Review: content disable is exercised during an active batch");
+        check(drainReviewMutations(service, base / "files") && !service.isContentIndexing() &&
+              service.safeContentIndex()->indexedFileCount() < 650 && completions.load() == 0,
+              "Review: disabling cancels remaining reads and suppresses stale completion");
+        service.shutdown(); fs::remove_all(base);
+    }
+
+
+    // Independent exclusions must agree across startup scanning, content reads,
+    // watcher updates, subtree polling, pruning, and cached startup.
+    for (bool explicitContentRoot : {false, true}) {
+        const auto base = fs::temp_directory_path() /
+            ("mace_content_cross_scope_" + std::to_string(getpid()) + (explicitContentRoot ? "_explicit" : "_inherited"));
+        const auto root = base / "project", vendor = root / "vendor", build = root / "build";
+        fs::remove_all(base); fs::create_directories(vendor); fs::create_directories(build);
+        std::ofstream(vendor / "vendor.txt") << "vendorcontentmarker";
+        std::ofstream(build / "build.txt") << "filenameonlymarker";
+        ServiceConfig config;
+        config.scanRoots = {root.string()};
+        if (explicitContentRoot) config.contentRoots = {root.string()};
+        config.excludedPaths = {vendor.string()};
+        config.contentExcludedPaths = {build.string()};
+        config.cachePath = (base / "cache").string();
+        config.realtimeMonitoring = false; config.automaticMaintenanceEnabled = false;
+        {
+            ServiceEngine service(config);
+            service.safeContentIndex()->setExtensions({"txt"});
+            std::atomic<bool> contentDone{false};
+            service.onContentIndexComplete = [&](uint32_t) { contentDone = true; };
+            check(startReviewService(service) && waitForMainFlag(contentDone, 10),
+                  "Review: independent exclusions scan completes for inherited and explicit content roots");
+            auto engine = service.safeEngine();
+            auto query = [&](const std::string& keyword) {
+                return service.safeContentIndex()->query(keyword, 10,
+                    [&](uint32_t, std::string& path) { return service.isContentPathAllowed(path); });
+            };
+            check(query("vendorcontentmarker").size() == 1 && engine->query("vendor.txt").empty(),
+                  "Review: filename-excluded content-allowed file is scanned and searchable only by content");
+            check(query("filenameonlymarker").empty() && engineHasFileName(service, "build", "build.txt"),
+                  "Review: content-excluded filename-allowed file stays searchable only by filename");
+            std::ofstream(vendor / "vendor.txt") << "updatedvendorcontentmarker extra bytes";
+            service.queueWatcherEventsForTests({
+                {(vendor / "vendor.txt").string(), kFSEventStreamEventFlagItemModified}
+            });
+            check(drainReviewMutations(service, root) && query("updatedvendorcontentmarker").size() == 1,
+                  "Review: watcher writes obey independent content exclusions");
+            std::atomic<bool> rescanned{false};
+            service.rescanSubtree(root.string(), [&] { rescanned = true; });
+            check(waitForMainFlag(rescanned, 10) && query("updatedvendorcontentmarker").size() == 1,
+                  "Review: subtree reconciliation retains independently permitted content");
+            config.contentExcludedPaths.push_back((root / "unused").string());
+            service.updateConfig(config);
+            check(drainReviewMutations(service, root) && query("updatedvendorcontentmarker").size() == 1 &&
+                  engine->indexForPath((vendor / "vendor.txt").string()) != UINT32_MAX,
+                  "Review: scope cleanup preserves metadata allowed only by independent content rules");
+            service.shutdown();
+        }
+        {
+            ServiceEngine restored(config);
+            std::atomic<bool> contentDone{false};
+            restored.onContentIndexComplete = [&](uint32_t) { contentDone = true; };
+            restored.startIncremental([](uint32_t, bool) {});
+            check(waitForMainFlag(contentDone, 15) &&
+                  restored.safeEngine()->indexForPath((vendor / "vendor.txt").string()) != UINT32_MAX,
+                  "Review: independent exclusion metadata survives cached startup");
+            config.contentExcludedPaths.push_back(vendor.string());
+            restored.updateConfig(config);
+            check(drainReviewMutations(restored, root) &&
+                  restored.safeEngine()->indexForPath((vendor / "vendor.txt").string()) == UINT32_MAX &&
+                  engineHasFileName(restored, "build", "build.txt"),
+                  "Review: excluding from both scopes removes metadata without deleting filename-only records");
+            restored.shutdown();
+        }
+        fs::remove_all(base);
+    }
+
+    {
+        SearchEngine engine;
+        engine.loadRecords({FileRecord{"unchanged.txt", "/scope", 1, 1, 1}});
+        engine.setFilenameScope({"/scope"}, {});
+        auto epoch = [&] {
+            QueryTimingInfo timing; QueryCandidateScope scope;
+            engine.queryAdvanced("size:>0", 10, true, timing, 0, nullptr, &scope);
+            return scope.observedEpoch;
+        };
+        const auto before = epoch();
+        engine.setFilenameScope({"/scope"}, {});
+        check(epoch() == before, "Review: identical filename scope preserves query narrowing epoch");
+        engine.setFilenameScope({"/elsewhere"}, {});
+        check(epoch() != before && engine.query("unchanged").empty(),
+              "Review: changed filename scope invalidates narrowing and changes visible results");
+    }
+
+
+    // Explicitly selecting an empty independent content scope must not fall
+    // back to filename folders, at startup, after a config change, or on reload.
+    {
+        const auto base = fs::temp_directory_path() / ("mace_empty_content_scope_" + std::to_string(getpid()));
+        const auto root = base / "files";
+        fs::remove_all(base); fs::create_directories(root);
+        std::ofstream(root / "sample.txt") << "emptyscopemarker";
+        ServiceConfig config;
+        config.scanRoots = {root.string()}; config.contentRootsUseMainIndex = false;
+        config.cachePath = (base / "cache").string();
+        config.realtimeMonitoring = false; config.automaticMaintenanceEnabled = false;
+        {
+            ServiceEngine service(config);
+            service.safeContentIndex()->setExtensions({"txt"});
+            std::atomic<bool> done{false};
+            service.onContentIndexComplete = [&](uint32_t) { done = true; };
+            check(startReviewService(service) && waitForMainFlag(done, 10) &&
+                  service.safeContentIndex()->indexedFileCount() == 0 &&
+                  !service.isContentPathAllowed((root / "sample.txt").string()),
+                  "Review: explicit empty content scope indexes no filename-root contents");
+            check(engineHasFileName(service, "sample", "sample.txt"),
+                  "Review: empty content scope preserves filename search");
+            config.contentRootsUseMainIndex = true;
+            service.updateConfig(config);
+            check(drainReviewMutations(service, root), "Review: enabling inherited content scope drains");
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while (service.safeContentIndex()->indexedFileCount() != 1 && std::chrono::steady_clock::now() < deadline)
+                CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, true);
+            check(service.safeContentIndex()->indexedFileCount() == 1,
+                  "Review: inherited empty core roots still use filename folders");
+            config.contentRootsUseMainIndex = false;
+            service.updateConfig(config);
+            check(drainReviewMutations(service, root) && service.safeContentIndex()->indexedFileCount() == 0,
+                  "Review: clearing independent folders removes prior content postings");
+            std::ofstream(root / "sample.txt") << "modifiedemptyscopemarker";
+            service.queueWatcherEventsForTests({{(root / "sample.txt").string(), kFSEventStreamEventFlagItemModified}});
+            check(drainReviewMutations(service, root) && service.safeContentIndex()->indexedFileCount() == 0,
+                  "Review: watcher changes cannot repopulate an empty content scope");
+            service.shutdown();
+        }
+        {
+            ServiceEngine service(config);
+            std::atomic<bool> done{false};
+            service.onContentIndexComplete = [&](uint32_t) { done = true; };
+            service.startIncremental([](uint32_t, bool) {});
+            check(waitForMainFlag(done, 15) && service.safeContentIndex()->indexedFileCount() == 0 &&
+                  engineHasFileName(service, "sample", "sample.txt"),
+                  "Review: explicit empty content scope survives cached startup");
+            service.shutdown();
+        }
+        fs::remove_all(base);
+    }
+
     // A disappeared scan root must never look like a successful empty scan.
     {
         DirectoryScanner scanner;

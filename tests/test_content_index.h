@@ -17,6 +17,83 @@ static void runContentIndexTests() {
     std::string tmpDir = "/tmp/maceverything_ci_test_" + std::to_string(getpid());
     fs::create_directories(tmpDir);
 
+    {
+        ContentIndex index;
+        index.setExtensions({"txt"});
+        const auto file = tmpDir + "/recover.txt";
+        const auto restartBase = tmpDir + "/recover-after-failure.bin";
+        std::ofstream(file) << "old marker";
+        index.indexFile(0, file, 42);
+        ContentFileInfo before;
+        check(index.getFileInfo(0, before), "ContentIndex: read failure fixture has verified metadata");
+        const auto previousWriteTime = fs::last_write_time(file);
+        std::ofstream(file) << "new text with recovery marker";
+        fs::last_write_time(file, previousWriteTime);
+        index.setFileReaderForTests([](char* data, size_t size, FILE* handle) {
+            return fread(data, 1, size / 2, handle);
+        });
+        ContentFileInfo after;
+        check(index.indexFile(0, file, 42, nullptr, true) == ContentIndexUpdate::Upserted &&
+              index.getFileInfo(0, after) && after.needsRead && after.trigrams == before.trigrams &&
+              after.lastChangeTime.tv_sec == before.lastChangeTime.tv_sec &&
+              after.lastChangeTime.tv_nsec == before.lastChangeTime.tv_nsec,
+              "ContentIndex: short read preserves postings and marks the cached timestamp unverified");
+        check(index.indexFile(0, file, 42) == ContentIndexUpdate::Unchanged &&
+              index.saveToFile(restartBase),
+              "ContentIndex: repeated short reads leave the pending retry in the base snapshot");
+        ContentIndex restarted;
+        const timespec unavailable{};
+        check(restarted.loadFromFile(restartBase) &&
+              restarted.indexFile(0, file, 42, &unavailable) == ContentIndexUpdate::Upserted &&
+              restarted.query("recovery", 1, [](uint32_t, std::string&) { return true; }).size() == 1,
+              "ContentIndex: a saved retry survives restart with unchanged mtime and no ctime observation");
+        index.setFileReaderForTests(nullptr);
+        check(index.indexFile(0, file, 42) == ContentIndexUpdate::Upserted &&
+              index.query("recovery", 1, [](uint32_t, std::string&) { return true; }).size() == 1,
+              "ContentIndex: a failed read is retried even when timestamps do not force a reread");
+
+        restarted.setFileReaderForTests([](char*, size_t, FILE*) -> size_t { return 0; });
+        check(restarted.indexFile(0, file, 42, nullptr, true) == ContentIndexUpdate::Upserted,
+              "ContentIndex: a later failure marks a previously verified file for retry again");
+        restarted.setFileReaderForTests(nullptr);
+        check(restarted.indexFile(0, file, 42) == ContentIndexUpdate::Upserted &&
+              restarted.getFileInfo(0, after) && !after.needsRead && after.cachedModTime() == 42,
+              "ContentIndex: verifying identical contents clears the persisted retry");
+    }
+    {
+        ContentIndex index;
+        index.setExtensions({"txt"});
+        const auto path = tmpDir + "/missing-ctime.txt";
+        std::ofstream(path) << "zerotimestampmarker";
+        index.indexFile(0, path, 42);
+        ContentFileInfo info;
+        const auto base = tmpDir + "/ctime.bin";
+        const auto wal = tmpDir + "/ctime.wal";
+        check(index.getFileInfo(0, info) && info.lastChangeTime.tv_sec != 0 && index.saveToFile(base),
+              "ContentIndex: save a verified change time to the base cache");
+        {
+            ContentIndexWAL writer;
+            check(writer.open(wal) &&
+                  writer.appendAdd(0, path, info.contentHash, info.trigrams, 42, info.lastChangeTime),
+                  "ContentIndex: log a verified change time in the WAL");
+        }
+        std::filesystem::remove(path);
+        const timespec unavailable{};
+        check(index.indexFile(0, path, 42, &unavailable) == ContentIndexUpdate::Unchanged &&
+              index.isFileIndexed(0),
+              "ContentIndex: unchanged mtime skips reopening a file when ctime is unavailable");
+        ContentIndex restored;
+        check(restored.loadFromFile(base) &&
+              restored.indexFile(0, path, 42, &info.lastChangeTime) == ContentIndexUpdate::Unchanged &&
+              restored.isFileIndexed(0), "ContentIndex: persisted ctime skips reopening a file on the first poll");
+        auto replayed = std::make_shared<ContentIndex>();
+        replayed->setExtensions({"txt"});
+        ContentIndexPersistence persistence(replayed, base + ".absent", wal);
+        check(persistence.load() &&
+              replayed->indexFile(0, path, 42, &info.lastChangeTime) == ContentIndexUpdate::Unchanged &&
+              replayed->isFileIndexed(0), "ContentIndex: WAL replay preserves ctime before compaction");
+    }
+
     // Create text file
     {
         std::ofstream ofs(tmpDir + "/text.txt");
@@ -132,7 +209,7 @@ static void runContentIndexTests() {
         const std::string oversizedPath = tmpDir + "/oversized-ci.bin";
         FILE* f = fopen(oversizedPath.c_str(), "wb");
         const char magic[4] = {'M', 'E', 'C', 'I'};
-        const uint32_t version = 4;
+        const uint32_t version = 5;
         const uint64_t maxFileSize = 1024 * 1024;
         const uint32_t extensionCount = 0;
         const uint32_t fileCount = 1'000;
@@ -145,13 +222,13 @@ static void runContentIndexTests() {
             const uint32_t pathLen = 0;
             const uint64_t hash = 0;
             const uint32_t triCount = 1'000'000;
-            const int64_t modTime = 0;
+            const int64_t timestamps[3]{};
             fwrite(&i, sizeof(i), 1, f);
             fwrite(&pathLen, sizeof(pathLen), 1, f);
             fwrite(&hash, sizeof(hash), 1, f);
             fwrite(&triCount, sizeof(triCount), 1, f);
             fseek(f, static_cast<long>(triCount * sizeof(Trigram)), SEEK_CUR);
-            fwrite(&modTime, sizeof(modTime), 1, f);
+            fwrite(timestamps, sizeof(int64_t), 3, f);
         }
         fclose(f);
 

@@ -25,6 +25,13 @@ struct ContentRootPolicyTests {
             useMainIndexRoots: false, indexRoots: mainRoots, customRoots: []
         ).isEmpty, "empty custom roots remain empty")
 
+        expect(ContentRootPolicy.monitoredRoots(indexRoots: mainRoots, contentRoots: customRoots,
+            contentEnabled: true) == mainRoots + customRoots, "volume events include independent content roots")
+        expect(ContentRootPolicy.monitoredRoots(indexRoots: mainRoots, contentRoots: customRoots,
+            contentEnabled: false) == mainRoots, "disabled content roots do not require monitoring")
+        expect(ContentRootPolicy.monitoredRoots(indexRoots: mainRoots, contentRoots: mainRoots,
+            contentEnabled: true) == mainRoots, "inherited roots are not duplicated")
+
         if failures > 0 { exit(1) }
         print("content root policy tests passed")
     }

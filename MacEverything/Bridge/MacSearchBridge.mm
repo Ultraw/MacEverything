@@ -142,6 +142,7 @@ static std::string AppBundleVersion() {
                            excludedPaths:(NSArray<NSString *> *)excludedPaths
                         excludedPatterns:(NSArray<NSString *> *)excludedPatterns
                             contentRoots:(NSArray<NSString *> *)contentRoots
+                   contentRootsUseMainIndex:(BOOL)contentRootsUseMainIndex
                      contentExcludedPaths:(NSArray<NSString *> *)contentExcludedPaths
                            includeHidden:(BOOL)includeHidden
                            includeSystem:(BOOL)includeSystem
@@ -160,6 +161,7 @@ static std::string AppBundleVersion() {
     config.excludedPaths = NSStringArrayToVector(excludedPaths);
     config.excludedPatterns = NSStringArrayToVector(excludedPatterns);
     config.contentRoots = NSStringArrayToVector(contentRoots);
+    config.contentRootsUseMainIndex = contentRootsUseMainIndex;
     config.contentExcludedPaths = NSStringArrayToVector(contentExcludedPaths);
     config.cachePath = PathUtils::getGUICachePath();
     config.logPath = PathUtils::getDefaultLogPath();

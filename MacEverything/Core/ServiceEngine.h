@@ -31,6 +31,7 @@ struct ServiceConfig {
     std::vector<std::string> excludedPaths;
     std::vector<std::string> excludedPatterns;
     std::vector<std::string> contentRoots;
+    bool contentRootsUseMainIndex = true; // false + empty roots means no content folders
     std::vector<std::string> contentExcludedPaths;
     std::string cachePath;   // e.g. ~/Library/Caches/com.maceverything.app
     std::string logPath;     // e.g. ~/Library/Logs/MacEverything
@@ -122,6 +123,8 @@ public:
     void requestContentIndexRebuild(const std::vector<std::string>& extensions,
                                     uint64_t maxFileSize);
     void clearContentIndex();
+    void setContentMaxFileSize(uint64_t bytes);
+    bool isContentIndexing() const { return isContentIndexing_.load(std::memory_order_acquire); }
     void compactIndex();
 
     // ── Volume unmount protection ──
@@ -204,9 +207,13 @@ private:
 
     // ── Content methods (ServiceEngine+Content.cpp) ──
     void startContentIndexing();
+    void applyFilenameScope(const std::shared_ptr<SearchEngine>& engine) const;
+    void pruneOutOfScopeRecords();
     void setupContentPersistence();
     void updateContentForPath(const std::string& fullPath, bool removed,
-                              std::shared_ptr<SearchEngine> engine);
+                              std::shared_ptr<SearchEngine> engine,
+                              const timespec* observedChangeTime = nullptr,
+                              bool forceRead = false);
 
     // ── Config snapshot (thread-safe) ──
     ServiceConfig safeConfig() const;
@@ -273,11 +280,11 @@ private:
     void quiesceMonitoringUnlocked();
     void stopMonitoringObservers();
     ScanConfig scanConfigForRoots(const std::vector<std::string>& roots) const;
-    ScanConfig scanConfig() const;
+    ScanConfig scanConfigWithOptionalContentRoots(const std::vector<std::string>& roots) const;
     std::string rescanDirectoryForEvent(const std::string& path,
                                         bool useEventDirectory = false) const;
     int lstatEventPath(const std::string& path, struct stat& result) const;
-    bool isPathAllowedByConfig(const std::string& path, bool forContent) const;
+    bool isPathAllowedByConfig(const std::string& path, bool forContent, bool includeContentRoots = true) const;
     std::string configSignature() const;
     bool isGenerationCurrent(uint64_t generation) const;
     bool registerScanner(const std::shared_ptr<DirectoryScanner>& scanner,
@@ -292,7 +299,11 @@ private:
 
     // ── Config (protected by configMutex_) ──
     ServiceConfig config_;
+    std::function<bool(const std::string&)> filenamePathAllowed_;
+    std::function<bool(const std::string&)> contentPathAllowed_;
     mutable std::shared_mutex configMutex_;
+    // Serialize configuration changes with destructive scope reconciliation.
+    std::mutex scopeMutationMutex_;
 
     // ── Core objects ──
     std::unique_ptr<PathUtils::VolumeKindStore> volumeKinds_;
@@ -341,6 +352,8 @@ private:
     std::atomic<bool> cancelContentIndexing_{false};
     std::atomic<uint64_t> contentIndexGeneration_{0};
     std::atomic<uint64_t> contentRebuildRevision_{0};
+    std::atomic<uint64_t> contentMaxFileSizeOverride_{0};
+    std::atomic<bool> contentScopePrunePending_{false};
     std::shared_ptr<NetworkPollingState> networkPollingState_ =
         std::make_shared<NetworkPollingState>();
     std::mutex contentRebuildRequestMutex_;

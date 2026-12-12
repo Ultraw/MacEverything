@@ -1,0 +1,383 @@
+{
+  "metric": "macOS GUI process ri_phys_footprint, bytes; hidden normal window, decimal MB",
+  "target_bytes": 80000000,
+  "sample_interval_seconds": 10,
+  "search_rounds": 3,
+  "content_fixture": {
+    "included_txt_files": 530,
+    "excluded_txt_files": 1
+  },
+  "before_reader_optimization_cold": {
+    "status_before": {
+      "recordCount": 826223,
+      "liveRecordCount": 826222,
+      "phase2Pending": false,
+      "contentIndexedFileCount": 530
+    },
+    "status_after": {
+      "recordCount": 826225,
+      "liveRecordCount": 826222,
+      "phase2Pending": false,
+      "contentIndexedFileCount": 530
+    },
+    "before_rename_bytes": 129779104,
+    "rescans": [
+      {
+        "scanned": 675020,
+        "invalidated": 1,
+        "footprint_bytes": 130106784
+      },
+      {
+        "scanned": 675020,
+        "invalidated": 1,
+        "footprint_bytes": 130287008
+      }
+    ],
+    "after_queries_bytes": 130631072,
+    "peak_process_bytes": 139527560,
+    "idle_samples_bytes": [
+      130631072,
+      130581920,
+      130467232,
+      130467232,
+      130467232,
+      130467232,
+      114345376
+    ],
+    "scope_checks": {
+      "content_hit": 200,
+      "content_excluded": 0,
+      "content_only_hidden_from_names": 0
+    },
+    "queries_per_round": [
+      {
+        "query": "项目",
+        "count": 0
+      },
+      {
+        "query": "设计",
+        "count": 0
+      },
+      {
+        "query": "合同",
+        "count": 0
+      },
+      {
+        "query": "readme",
+        "count": 163
+      },
+      {
+        "query": "md",
+        "count": 200
+      },
+      {
+        "query": "pdf",
+        "count": 200
+      },
+      {
+        "query": "ext:pdf",
+        "count": 200
+      },
+      {
+        "query": "/documents/",
+        "count": 150
+      },
+      {
+        "query": "case:README",
+        "count": 108
+      },
+      {
+        "query": "*.pdf",
+        "count": 200
+      },
+      {
+        "query": "size:>1mb",
+        "count": 200
+      },
+      {
+        "query": "foo OR bar",
+        "count": 35
+      }
+    ]
+  },
+  "final_cold": {
+    "status_before": {
+      "recordCount": 826222,
+      "liveRecordCount": 826222,
+      "phase2Pending": false,
+      "contentIndexedFileCount": 530
+    },
+    "status_after": {
+      "recordCount": 826224,
+      "liveRecordCount": 826222,
+      "phase2Pending": false,
+      "contentIndexedFileCount": 530
+    },
+    "before_rename_bytes": 80381296,
+    "rescans": [
+      {
+        "scanned": 675020,
+        "invalidated": 1,
+        "footprint_bytes": 106448288
+      },
+      {
+        "scanned": 675020,
+        "invalidated": 1,
+        "footprint_bytes": 106579360
+      }
+    ],
+    "after_queries_bytes": 106988960,
+    "peak_process_bytes": 123340192,
+    "idle_samples_bytes": [
+      106988960,
+      106857888,
+      106759584,
+      99665312,
+      99648928,
+      99648928,
+      99648928
+    ],
+    "scope_checks": {
+      "content_hit": 200,
+      "content_excluded": 0,
+      "content_only_hidden_from_names": 0
+    },
+    "queries_per_round": [
+      {
+        "query": "项目",
+        "count": 0
+      },
+      {
+        "query": "设计",
+        "count": 0
+      },
+      {
+        "query": "合同",
+        "count": 0
+      },
+      {
+        "query": "readme",
+        "count": 163
+      },
+      {
+        "query": "md",
+        "count": 200
+      },
+      {
+        "query": "pdf",
+        "count": 200
+      },
+      {
+        "query": "ext:pdf",
+        "count": 200
+      },
+      {
+        "query": "/documents/",
+        "count": 150
+      },
+      {
+        "query": "case:README",
+        "count": 108
+      },
+      {
+        "query": "*.pdf",
+        "count": 200
+      },
+      {
+        "query": "size:>1mb",
+        "count": 200
+      },
+      {
+        "query": "foo OR bar",
+        "count": 35
+      }
+    ]
+  },
+  "final_cached_start": {
+    "status_before": {
+      "recordCount": 826224,
+      "liveRecordCount": 826222,
+      "phase2Pending": false,
+      "contentIndexedFileCount": 530
+    },
+    "status_after": {
+      "recordCount": 826226,
+      "liveRecordCount": 826222,
+      "phase2Pending": false,
+      "contentIndexedFileCount": 530
+    },
+    "before_rename_bytes": 71533888,
+    "rescans": [
+      {
+        "scanned": 675020,
+        "invalidated": 1,
+        "footprint_bytes": 106022280
+      },
+      {
+        "scanned": 675020,
+        "invalidated": 1,
+        "footprint_bytes": 107660680
+      }
+    ],
+    "after_queries_bytes": 108103048,
+    "peak_process_bytes": 122914184,
+    "idle_samples_bytes": [
+      108103048,
+      108004744,
+      107988360,
+      107988360,
+      107988360,
+      107988360,
+      107988360
+    ],
+    "scope_checks": {
+      "content_hit": 200,
+      "content_excluded": 0,
+      "content_only_hidden_from_names": 0
+    },
+    "queries_per_round": [
+      {
+        "query": "项目",
+        "count": 0
+      },
+      {
+        "query": "设计",
+        "count": 0
+      },
+      {
+        "query": "合同",
+        "count": 0
+      },
+      {
+        "query": "readme",
+        "count": 163
+      },
+      {
+        "query": "md",
+        "count": 200
+      },
+      {
+        "query": "pdf",
+        "count": 200
+      },
+      {
+        "query": "ext:pdf",
+        "count": 200
+      },
+      {
+        "query": "/documents/",
+        "count": 150
+      },
+      {
+        "query": "case:README",
+        "count": 108
+      },
+      {
+        "query": "*.pdf",
+        "count": 200
+      },
+      {
+        "query": "size:>1mb",
+        "count": 200
+      },
+      {
+        "query": "foo OR bar",
+        "count": 35
+      }
+    ]
+  },
+  "final_cached_start_rescan_first": {
+    "status_before": {
+      "recordCount": 826226,
+      "liveRecordCount": 826222,
+      "phase2Pending": false,
+      "contentIndexedFileCount": 530
+    },
+    "status_after": {
+      "recordCount": 826228,
+      "liveRecordCount": 826222,
+      "phase2Pending": false,
+      "contentIndexedFileCount": 530
+    },
+    "before_rename_bytes": 71157080,
+    "rescans": [
+      {
+        "scanned": 675020,
+        "invalidated": 1,
+        "footprint_bytes": 89556360
+      },
+      {
+        "scanned": 675020,
+        "invalidated": 1,
+        "footprint_bytes": 108594592
+      }
+    ],
+    "after_queries_bytes": 109348256,
+    "peak_process_bytes": 124732928,
+    "idle_samples_bytes": [
+      109348256,
+      109249952,
+      109249952,
+      109249952,
+      109249952,
+      109249952,
+      109249952
+    ],
+    "scope_checks": {
+      "content_hit": 200,
+      "content_excluded": 0,
+      "content_only_hidden_from_names": 0
+    },
+    "queries_per_round": [
+      {
+        "query": "项目",
+        "count": 0
+      },
+      {
+        "query": "设计",
+        "count": 0
+      },
+      {
+        "query": "合同",
+        "count": 0
+      },
+      {
+        "query": "readme",
+        "count": 163
+      },
+      {
+        "query": "md",
+        "count": 200
+      },
+      {
+        "query": "pdf",
+        "count": 200
+      },
+      {
+        "query": "ext:pdf",
+        "count": 200
+      },
+      {
+        "query": "/documents/",
+        "count": 150
+      },
+      {
+        "query": "case:README",
+        "count": 108
+      },
+      {
+        "query": "*.pdf",
+        "count": 200
+      },
+      {
+        "query": "size:>1mb",
+        "count": 200
+      },
+      {
+        "query": "foo OR bar",
+        "count": 35
+      }
+    ],
+    "after_scope_probe_bytes": 86787488
+  }
+}
