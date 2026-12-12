@@ -21,7 +21,8 @@ class ReleaseVersionTests(unittest.TestCase):
         for directory in ("MacEverything", "docs/changelog", "scripts", "tests"):
             (self.root / directory).mkdir(parents=True)
         with (self.root / "MacEverything/Info.plist").open("wb") as stream:
-            plistlib.dump({"CFBundleShortVersionString": VERSIONS.CURRENT_VERSION}, stream)
+            plistlib.dump({"CFBundleShortVersionString": VERSIONS.CURRENT_VERSION,
+                           "CFBundleVersion": VERSIONS.CURRENT_BUILD}, stream)
         for version in VERSIONS.ALLOWED_VERSIONS:
             (self.root / f"docs/changelog/release-{version}.md").write_text(version)
         for name in ("README.md", "README_EN.md"):
@@ -32,8 +33,16 @@ class ReleaseVersionTests(unittest.TestCase):
 
     def test_previous_app_version_fails(self):
         with (self.root / "MacEverything/Info.plist").open("wb") as stream:
-            plistlib.dump({"CFBundleShortVersionString": "1.11.15"}, stream)
+            plistlib.dump({"CFBundleShortVersionString": "1.11.16",
+                           "CFBundleVersion": VERSIONS.CURRENT_BUILD}, stream)
         self.assertTrue(any("unexpected app version" in error
+                            for error in VERSIONS.audit(self.root)))
+
+    def test_previous_build_fails(self):
+        with (self.root / "MacEverything/Info.plist").open("wb") as stream:
+            plistlib.dump({"CFBundleShortVersionString": VERSIONS.CURRENT_VERSION,
+                           "CFBundleVersion": "16"}, stream)
+        self.assertTrue(any("unexpected build number" in error
                             for error in VERSIONS.audit(self.root)))
 
     def test_old_release_text_fails(self):

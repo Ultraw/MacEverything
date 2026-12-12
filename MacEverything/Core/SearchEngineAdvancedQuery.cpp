@@ -1134,6 +1134,7 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
         scanCount = candidates.size();
     }
     const bool scanCandidates = narrowed || useTrigramIndex;
+    const bool orderedFilter = !scanCandidates && needs.isPureFilter();
     std::atomic<size_t> capturedCount{0};
     std::atomic<bool> capturedExceeded{false};
     const bool captureIds = scope && scope->capturedIds != nullptr;
@@ -1293,7 +1294,8 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
         auto threadIds = std::make_shared<std::vector<std::vector<uint32_t>>>(numThreads);
 
         uint64_t capturedGen = myGen;
-        bool pureFilter = needs.isPureFilter();
+        const bool sizeOnly = ast->type == QueryNodeType::FILTER &&
+                              ast->filterValid && ast->filterName == "size";
 
         // Capture references for block
         const auto* astPtr = ast.get();
@@ -1322,57 +1324,46 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
             std::string lowerPathBuf;
             const auto& regCache = ptcPtr[t];
 
-            if (pureFilter) {
-                // ── SIMD-batched pure-filter fast path ──
-                size_t idx = start;
-
-                size_t alignedStart = (start + 15) & ~size_t(15);
-                if (alignedStart > end) alignedStart = end;
-
-                // Scalar pre-amble
-                for (; idx < alignedStart; idx++) {
-                    if (typesPtr[idx] == 0 || !filenameVisibleUnlocked(static_cast<uint32_t>(idx))) continue;
-                    if (!evalNode(*astPtr, typesPtr[idx], sizesPtr[idx],
-                                  static_cast<time_t>(modTimesPtr[idx]),
-                                  nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0,
-                                  localPathBuf, regCache)) continue;
-                    uint32_t id = static_cast<uint32_t>(idx);
-                    noteCapturedId(localIds, id, captureCountPtr, captureLimit, captureExceededPtr);
-                    considerMatch(local, {id, SearchEngine::encodeScore(0, 0, 0)}, maxResults);
-                }
-
-                // SIMD main loop: 16 records per iteration
-                for (; idx + 16 <= end; idx += 16) {
-                    if ((idx & 4095) == 0 && genPtr->load(std::memory_order_relaxed) != capturedGen) return;
-
-                    uint16_t liveMask = me::simdTypeLive16(typesPtr + idx) & filenameScopeMaskUnlocked(idx / 16);
-                    if (liveMask == 0) continue;
-
-                    while (liveMask) {
-                        int bit = __builtin_ctz(liveMask);
-                        size_t ri = idx + bit;
-                        if (evalNode(*astPtr, typesPtr[ri], sizesPtr[ri],
-                                     static_cast<time_t>(modTimesPtr[ri]),
-                                     nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0,
-                                     localPathBuf, regCache)) {
-                            uint32_t id = static_cast<uint32_t>(ri);
-                            noteCapturedId(localIds, id, captureCountPtr, captureLimit, captureExceededPtr);
-                            considerMatch(local, {id, SearchEngine::encodeScore(0, 0, 0)}, maxResults);
-                        }
-                        liveMask &= liveMask - 1;
+            if (orderedFilter) {
+                // Every hit has the same score. Walking each interval in ID order
+                // keeps its first maxResults hits; capture still sees every hit.
+                auto scanFilter = [&](auto matches) {
+                    auto visit = [&](size_t idx) {
+                        if (!matches(idx)) return;
+                        const auto id = static_cast<uint32_t>(idx);
+                        noteCapturedId(localIds, id, captureCountPtr, captureLimit, captureExceededPtr);
+                        if (maxResults == 0 || local.size() < maxResults)
+                            local.push_back({id, SearchEngine::encodeScore(0, 0, 0)});
+                    };
+                    size_t idx = start;
+                    const size_t aligned = std::min((start + 15) & ~size_t(15), end);
+                    for (; idx < aligned; ++idx) {
+                        if (typesPtr[idx] && filenameVisibleUnlocked(static_cast<uint32_t>(idx))) visit(idx);
                     }
-                }
-
-                // Scalar tail
-                for (; idx < end; idx++) {
-                    if (typesPtr[idx] == 0 || !filenameVisibleUnlocked(static_cast<uint32_t>(idx))) continue;
-                    if (!evalNode(*astPtr, typesPtr[idx], sizesPtr[idx],
-                                  static_cast<time_t>(modTimesPtr[idx]),
-                                  nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0,
-                                  localPathBuf, regCache)) continue;
-                    uint32_t id = static_cast<uint32_t>(idx);
-                    noteCapturedId(localIds, id, captureCountPtr, captureLimit, captureExceededPtr);
-                    considerMatch(local, {id, SearchEngine::encodeScore(0, 0, 0)}, maxResults);
+                    for (; idx + 16 <= end; idx += 16) {
+                        if ((idx & 4095) == 0 && genPtr->load(std::memory_order_relaxed) != capturedGen) return;
+                        if (!captureIds && maxResults && local.size() == maxResults) return;
+                        uint16_t mask = me::simdTypeLive16(typesPtr + idx) & filenameScopeMaskUnlocked(idx / 16);
+                        while (mask) {
+                            visit(idx + __builtin_ctz(mask));
+                            mask &= mask - 1;
+                        }
+                    }
+                    for (; idx < end; ++idx) {
+                        if (typesPtr[idx] && filenameVisibleUnlocked(static_cast<uint32_t>(idx))) visit(idx);
+                    }
+                };
+                if (sizeOnly) {
+                    const auto op = astPtr->op;
+                    const auto first = astPtr->numVal1, last = astPtr->numVal2;
+                    scanFilter([&](size_t idx) { return compareNumeric(sizesPtr[idx], op, first, last); });
+                } else {
+                    scanFilter([&](size_t idx) {
+                        return evalNode(*astPtr, typesPtr[idx], sizesPtr[idx],
+                                        static_cast<time_t>(modTimesPtr[idx]),
+                                        nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0,
+                                        localPathBuf, regCache);
+                    });
                 }
             } else {
                 // ── Full evaluation path (needs string access) ──
@@ -1418,9 +1409,13 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
         if (genPtr->load(std::memory_order_relaxed) != myGen) return bailCancel();
         commitCaptured(scope, *threadIds, capturedExceeded.load(std::memory_order_relaxed));
 
-        // Merge thread-local results
-        for (auto& v : *threadResults) {
-            merged.insert(merged.end(), v.begin(), v.end());
+        // Linear filter chunks contain consecutive ranges of equally ranked IDs.
+        for (const auto& part : *threadResults) {
+            size_t take = part.size();
+            if (orderedFilter && maxResults) {
+                take = std::min(take, static_cast<size_t>(maxResults) - merged.size());
+            }
+            merged.insert(merged.end(), part.begin(), part.begin() + take);
         }
     }
 
@@ -1441,7 +1436,7 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
 
     if (resultCount < merged.size()) {
         std::partial_sort(merged.begin(), merged.begin() + resultCount, merged.end(), cmp);
-    } else {
+    } else if (!orderedFilter) {
         std::sort(merged.begin(), merged.end(), cmp);
     }
     auto afterSort = std::chrono::steady_clock::now();

@@ -170,7 +170,7 @@ public:
 
     /// Move-based bulk load (zero-copy from pre-read vectors).
     /// Used by v6 persistence for direct I/O without intermediate copies.
-    void loadRaw(std::vector<char>&& buffer, std::vector<Entry>&& entries) {
+    void loadRaw(DiskVector<char>&& buffer, DiskVector<Entry>&& entries) {
         clear();
         buffer_ = std::move(buffer);
         entries_ = std::move(entries);
@@ -180,6 +180,11 @@ public:
     /// stays owned so tombstones cannot modify a shared snapshot or the file.
     bool loadMapped(std::shared_ptr<const MappedFile> mapping, size_t offset,
                     size_t bytes, std::vector<Entry> entries) {
+        return loadMappedStorage(std::move(mapping), offset, bytes, DiskVector<Entry>(std::move(entries)));
+    }
+
+    bool loadMappedStorage(std::shared_ptr<const MappedFile> mapping, size_t offset,
+                           size_t bytes, DiskVector<Entry>&& entries) {
         if (!mapping || offset > mapping->size() || bytes > mapping->size() - offset ||
             bytes > UINT32_MAX || entries.size() > UINT32_MAX) return false;
         for (const auto& entry : entries) if (!entryInBounds(entry, bytes)) return false;

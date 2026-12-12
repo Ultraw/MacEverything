@@ -190,12 +190,12 @@ void SearchEngine::completePhase2() {
     // Build all indices without holding any lock (~3s)
     auto trigramIndex = buildTrigramIndexFromData(snapTypes, snapNamePool, options_.enableDiskBackedPostings);
     StringPool pinyinInitialsPool;
-    std::unordered_map<Trigram, PostingList> pinyinInitialsTrigramIndex;
+    PostingIndex<Trigram> pinyinInitialsTrigramIndex;
     if (options_.enablePinyinInitials) {
         pinyinInitialsPool = buildPinyinInitialsPoolFromData(snapOrigNamePool);
         pinyinInitialsTrigramIndex = buildTrigramIndexFromData(snapTypes, pinyinInitialsPool, options_.enableDiskBackedPostings);
     }
-    std::unordered_map<Trigram, PostingList> pathTrigramIndex;
+    PostingIndex<Trigram> pathTrigramIndex;
     DiskRecordGroups pathIdxToRecords;
     if (options_.enablePathTrigramIndex) {
         pathTrigramIndex = buildPathTrigramIndexFromData(snapPathPool, options_.enableDiskBackedPostings);

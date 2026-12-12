@@ -1,0 +1,528 @@
+{
+  "date": "2026-12-12",
+  "platform": "macOS arm64",
+  "baseline_revision": "07d28df",
+  "release": "1.11.17 (17)",
+  "index": {
+    "sha256": "168f2f33f5a36ce5e30e0e71a3167db560c414350c9d98b85af5003c3da102e0",
+    "record_count": 1604926,
+    "live_records": 1593480
+  },
+  "memory": {
+    "units": "decimal bytes (ri_phys_footprint)",
+    "target_bytes": 80000000,
+    "protocol": "New process per trial with the same nine V6 data sections; reset isolated configuration, event watermark and cache. One normal window remains onscreen and the app stays inactive. Manual monitoring, automatic maintenance off. A QA driver linked with Release objects calls the production rescanSubtree bridge for /Applications. Time zero is the main-thread completion callback. Subsequent samples include descendants, at 1, 3, 10, 30 and 60 seconds. The 36 searches follow the 60-second sample. Content exclusion probes run after those searches.",
+    "runs": [
+      {
+        "label": "baseline1",
+        "build": "07d28df",
+        "startup_live_delta": 0,
+        "at_start": {
+          "recordCount": 1604926,
+          "liveRecordCount": 1593480,
+          "phase2Pending": false,
+          "contentIndexedFileCount": 0
+        },
+        "secondary_index_build_seconds": 7.025,
+        "scanned": 675018,
+        "invalidated": 3409,
+        "after_rescan_records": 1605691,
+        "after_rescan_live": 1590836,
+        "before_bytes": 69060144,
+        "elapsed_to_callback_seconds": 7.244731187820435,
+        "callback_bytes": 82446064,
+        "main_lifetime_peak_at_callback_bytes": 96405304,
+        "post_completion_bytes": [
+          {
+            "actual_seconds": 1.005,
+            "bytes": 78923384
+          },
+          {
+            "actual_seconds": 3.004,
+            "bytes": 71222904
+          },
+          {
+            "actual_seconds": 10.004,
+            "bytes": 71206520
+          },
+          {
+            "actual_seconds": 30.005,
+            "bytes": 71059040
+          },
+          {
+            "actual_seconds": 60.001,
+            "bytes": 70993480
+          }
+        ],
+        "after_36_queries_bytes": 73549432,
+        "observed_children": 0,
+        "indexed_documents_at_end": 530,
+        "scope_probes": {
+          "content": 200,
+          "excluded": 0,
+          "filename": 0
+        }
+      },
+      {
+        "label": "baseline2",
+        "build": "07d28df",
+        "startup_live_delta": 0,
+        "at_start": {
+          "recordCount": 1604926,
+          "liveRecordCount": 1593480,
+          "phase2Pending": false,
+          "contentIndexedFileCount": 0
+        },
+        "secondary_index_build_seconds": 16.671,
+        "scanned": 675018,
+        "invalidated": 3409,
+        "after_rescan_records": 1605691,
+        "after_rescan_live": 1590836,
+        "before_bytes": 67552840,
+        "elapsed_to_callback_seconds": 11.188449144363403,
+        "callback_bytes": 69781256,
+        "main_lifetime_peak_at_callback_bytes": 83215944,
+        "post_completion_bytes": [
+          {
+            "actual_seconds": 1.002,
+            "bytes": 71485048
+          },
+          {
+            "actual_seconds": 3.005,
+            "bytes": 71534200
+          },
+          {
+            "actual_seconds": 10.004,
+            "bytes": 71452280
+          },
+          {
+            "actual_seconds": 30.005,
+            "bytes": 71321208
+          },
+          {
+            "actual_seconds": 60.003,
+            "bytes": 71337592
+          }
+        ],
+        "after_36_queries_bytes": 74532472,
+        "observed_children": 0,
+        "indexed_documents_at_end": 530,
+        "scope_probes": {
+          "content": 200,
+          "excluded": 0,
+          "filename": 0
+        }
+      },
+      {
+        "label": "v3-raw1",
+        "build": "1.11.17 (17)",
+        "startup_live_delta": 3,
+        "at_start": {
+          "recordCount": 1604934,
+          "liveRecordCount": 1593483,
+          "phase2Pending": false,
+          "contentIndexedFileCount": 0
+        },
+        "secondary_index_build_seconds": 10.099,
+        "scanned": 675018,
+        "invalidated": 3409,
+        "after_rescan_records": 1605699,
+        "after_rescan_live": 1590839,
+        "before_bytes": 52151856,
+        "elapsed_to_callback_seconds": 7.165269136428833,
+        "callback_bytes": 52168240,
+        "main_lifetime_peak_at_callback_bytes": 70649536,
+        "post_completion_bytes": [
+          {
+            "actual_seconds": 1.005,
+            "bytes": 52151856
+          },
+          {
+            "actual_seconds": 3.005,
+            "bytes": 52151856
+          },
+          {
+            "actual_seconds": 10.005,
+            "bytes": 52069936
+          },
+          {
+            "actual_seconds": 30.005,
+            "bytes": 51938864
+          },
+          {
+            "actual_seconds": 60.005,
+            "bytes": 52020784
+          }
+        ],
+        "after_36_queries_bytes": 54593072,
+        "observed_children": 0,
+        "indexed_documents_at_end": 530,
+        "scope_probes": {
+          "content": 200,
+          "excluded": 0,
+          "filename": 0
+        }
+      },
+      {
+        "label": "v3-pre530",
+        "build": "1.11.17 (17)",
+        "startup_live_delta": 0,
+        "at_start": {
+          "recordCount": 1605462,
+          "liveRecordCount": 1594010,
+          "phase2Pending": false,
+          "contentIndexedFileCount": 530
+        },
+        "secondary_index_build_seconds": 15.117,
+        "scanned": 675018,
+        "invalidated": 3409,
+        "after_rescan_records": 1606227,
+        "after_rescan_live": 1591366,
+        "before_bytes": 63555168,
+        "elapsed_to_callback_seconds": 11.467509031295776,
+        "callback_bytes": 52299360,
+        "main_lifetime_peak_at_callback_bytes": 71616096,
+        "post_completion_bytes": [
+          {
+            "actual_seconds": 1.005,
+            "bytes": 52315744
+          },
+          {
+            "actual_seconds": 3.005,
+            "bytes": 52266592
+          },
+          {
+            "actual_seconds": 10.002,
+            "bytes": 52053576
+          },
+          {
+            "actual_seconds": 30.001,
+            "bytes": 52053576
+          },
+          {
+            "actual_seconds": 60.002,
+            "bytes": 52119112
+          }
+        ],
+        "after_36_queries_bytes": 56149600,
+        "observed_children": 0,
+        "indexed_documents_at_end": 530,
+        "scope_probes": {
+          "content": 200,
+          "excluded": 0,
+          "filename": 0
+        }
+      },
+      {
+        "label": "v3-raw2",
+        "build": "1.11.17 (17)",
+        "startup_live_delta": 0,
+        "at_start": {
+          "recordCount": 1604926,
+          "liveRecordCount": 1593480,
+          "phase2Pending": false,
+          "contentIndexedFileCount": 0
+        },
+        "secondary_index_build_seconds": 9.026,
+        "scanned": 675018,
+        "invalidated": 3409,
+        "after_rescan_records": 1605691,
+        "after_rescan_live": 1590836,
+        "before_bytes": 49858120,
+        "elapsed_to_callback_seconds": 5.040739059448242,
+        "callback_bytes": 52151952,
+        "main_lifetime_peak_at_callback_bytes": 67258192,
+        "post_completion_bytes": [
+          {
+            "actual_seconds": 1.001,
+            "bytes": 52119184
+          },
+          {
+            "actual_seconds": 3.005,
+            "bytes": 52119184
+          },
+          {
+            "actual_seconds": 10.001,
+            "bytes": 52119184
+          },
+          {
+            "actual_seconds": 30.005,
+            "bytes": 51807888
+          },
+          {
+            "actual_seconds": 60.005,
+            "bytes": 51807888
+          }
+        ],
+        "after_36_queries_bytes": 55789200,
+        "observed_children": 0,
+        "indexed_documents_at_end": 530,
+        "scope_probes": {
+          "content": 200,
+          "excluded": 0,
+          "filename": 0
+        }
+      }
+    ],
+    "diagnostics": {
+      "earlier_candidates_completion_bytes": [
+        99485328,
+        81200712
+      ],
+      "finding": "A rejected candidate exceeded the target before scanning. At +60 s it held about 39.7 MiB of live allocations in the default malloc zone and 24.3 MiB fragmentation; a lower reading showed about 41.0 MiB live and 7.4 MiB fragmentation. The higher run also showed a 12.2 MiB empty malloc region. The final build avoids heap staging of the V6 string entry table and keeps large posting dictionary node pools in mapped storage."
+    }
+  },
+  "search": {
+    "method": "Release desktop search bridge, eight alternating AB/BA pairs. Five timed runs per query per pair after warm-up, same interleaved workload, 11 filename roots and 11 exclusions; 530 content fixtures; filename result limit 10001. Times in milliseconds, excluding UI debounce and painting.",
+    "size_filter": {
+      "before": {
+        "summary_ms": {
+          "median": 11.3053125,
+          "mean": 11.9399187,
+          "p95": 16.280583,
+          "q1": 10.936218750000002,
+          "q3": 12.100802,
+          "iqr": 1.164583249999998,
+          "mad": 0.4523130000000002,
+          "min": 9.861541,
+          "max": 17.815917,
+          "n": 40
+        },
+        "blocks_ms": [
+          [
+            15.209625,
+            10.956833,
+            13.058708,
+            11.649583,
+            10.723291
+          ],
+          [
+            10.858208,
+            10.62475,
+            10.863542,
+            11.408959,
+            11.182
+          ],
+          [
+            12.227333,
+            12.012958,
+            17.815917,
+            11.683375,
+            10.94425
+          ],
+          [
+            10.837458,
+            11.61325,
+            14.235541,
+            11.014291,
+            12.058625
+          ],
+          [
+            12.556084,
+            12.654125,
+            11.4995,
+            11.027958,
+            12.666833
+          ],
+          [
+            10.912125,
+            11.762834,
+            11.254833,
+            11.349917,
+            11.210333
+          ],
+          [
+            10.58525,
+            11.301125,
+            10.59925,
+            10.71325,
+            11.090959
+          ],
+          [
+            9.861541,
+            11.117042,
+            11.3095,
+            16.280583,
+            16.865209
+          ]
+        ]
+      },
+      "after": {
+        "summary_ms": {
+          "median": 9.7995415,
+          "mean": 9.86309465,
+          "p95": 10.732458,
+          "q1": 9.433093249999999,
+          "q3": 10.22009375,
+          "iqr": 0.7870005000000013,
+          "mad": 0.37702100000000005,
+          "min": 9.03175,
+          "max": 11.559375,
+          "n": 40
+        },
+        "blocks_ms": [
+          [
+            9.972875,
+            9.42425,
+            9.749208,
+            10.618167,
+            9.899416
+          ],
+          [
+            10.604375,
+            9.804666,
+            9.259875,
+            9.585333,
+            10.563625
+          ],
+          [
+            10.950458,
+            10.022792,
+            9.932792,
+            11.559375,
+            10.076708
+          ],
+          [
+            9.906458,
+            10.527375,
+            10.315916,
+            10.215875,
+            10.732458
+          ],
+          [
+            10.23275,
+            9.761542,
+            9.902375,
+            9.516208,
+            10.017542
+          ],
+          [
+            10.369458,
+            9.211459,
+            9.420791,
+            9.436041,
+            9.570375
+          ],
+          [
+            9.466208,
+            9.141833,
+            9.057125,
+            9.299041,
+            9.03175
+          ],
+          [
+            9.722375,
+            9.206083,
+            9.208375,
+            9.794417,
+            9.436041
+          ]
+        ]
+      }
+    },
+    "mixed_block_size_statistics": {
+      "size_block_paired_delta": {
+        "cycles": [
+          -0.15023430452403308,
+          -0.09747060397060203,
+          -0.1611801190014982,
+          -0.11171153639162168,
+          -0.2113484586436345,
+          -0.16160097622061564,
+          -0.14667976571068542,
+          -0.16565356558645394
+        ],
+        "median": -0.15570721176276564,
+        "paired_block_bootstrap_median_pct_ci95": [
+          -16.565356558645394,
+          -11.171153639162167
+        ]
+      }
+    },
+    "dedicated_size_comparison": {
+      "method": "Two resident processes, alternating in balanced randomized order within blocks. Per pair both processes materialize up to 10001 results. Each timed invocation checks the returned path set.",
+      "summary_ms": {
+        "before": {
+          "n": 512,
+          "median": 10.8051875,
+          "p95": 15.919042,
+          "p99": 24.20025,
+          "q1": 10.538167,
+          "q3": 11.285375,
+          "mean": 11.6746028671875,
+          "mad": 0.3161664999999987,
+          "min": 9.765167,
+          "max": 83.572458
+        },
+        "after": {
+          "n": 512,
+          "median": 9.661854,
+          "p95": 13.342,
+          "p99": 20.337583,
+          "q1": 9.369125,
+          "q3": 10.120125,
+          "mean": 10.31853479296875,
+          "mad": 0.3228534999999999,
+          "min": 8.654208,
+          "max": 61.644334
+        },
+        "paired_delta_ms": {
+          "n": 512,
+          "median": -1.2018120000000003,
+          "p95": -0.1597919999999995,
+          "p99": 3.6960420000000003,
+          "q1": -1.5458749999999988,
+          "q3": -0.9039580000000011,
+          "mean": -1.3560680742187499,
+          "mad": 0.3046040000000003,
+          "min": -54.141082999999995,
+          "max": 45.67975
+        },
+        "quantile_delta_ci95_ms": {
+          "median": [
+            -1.2033334999999994,
+            -1.0887925000000003
+          ],
+          "p95": [
+            -5.107125,
+            -1.1623339999999995
+          ],
+          "p99": [
+            -10.241459000000003,
+            2.6654160000000005
+          ]
+        }
+      },
+      "result_digest": "1ce7a65799b42d45fb2a68ef3a946785dc7dc9a32792d5ff0c671c8d1724e592",
+      "samples_file": "first-window-size-samples.jsonl"
+    },
+    "size_filter_results_verified": 10001,
+    "path_multisets_identical": true,
+    "pooled_filename_ms": {
+      "before": {
+        "median": 12.126521499999999,
+        "mean": 49.39536179583333,
+        "p95": 253.067083,
+        "q1": 1.33109375,
+        "q3": 22.180344249999997,
+        "iqr": 20.849250499999997,
+        "mad": 10.732792499999999,
+        "min": 0.223708,
+        "max": 472.648417,
+        "n": 480
+      },
+      "after": {
+        "median": 11.559375,
+        "mean": 45.74409450833333,
+        "p95": 238.075958,
+        "q1": 1.23261475,
+        "q3": 19.26684325,
+        "iqr": 18.0342285,
+        "mad": 10.221229,
+        "min": 0.217083,
+        "max": 297.922709,
+        "n": 480
+      }
+    }
+  }
+}

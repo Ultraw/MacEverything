@@ -39,6 +39,8 @@ This repository is based on [ying-zhang/MacEverything 1.11.15](https://github.co
 
 The download links below point to this fork’s **1.11.16** release. It also adds multi-file copy/move and batch renaming; see the [release notes](docs/changelog/159-release-1.11.16.md).
 
+The current source builds **1.11.17**. See the [indexing and search changes](docs/changelog/168-release-1.11.17.md).
+
 ## Feature Highlights
 
 ### Blazing Fast Search

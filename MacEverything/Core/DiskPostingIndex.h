@@ -1,6 +1,6 @@
 #pragma once
 #include "PostingList.h"
-#include "DiskVector.h"
+#include "DiskHashMap.h"
 #include <span>
 #include <unordered_map>
 #include <array>
@@ -75,7 +75,7 @@ inline bool encode(FILE* file, const List& list, size_t& offset, size_t& bytes) 
 template<class Map>
 bool freezePostingIndex(Map& index, size_t minimumCount, const char* directory) {
     struct Pending { PostingList* list; size_t offset, bytes; uint32_t count; };
-    std::vector<Pending> pending;
+    DiskVector<Pending> pending;
     for (auto& [_, list] : index) {
         if (!list.empty() && list.size() >= minimumCount && list.heapBytes() != 0) {
             if (list.size() > UINT32_MAX) return false;
@@ -106,7 +106,12 @@ template<class Map, class Enumerate>
 bool buildDiskPostingIndex(Map& output, Enumerate enumerate) {
     using Key = typename Map::key_type;
     struct Region { size_t offset = 0, encodedOffset = 0, encodedBytes = 0; uint32_t count = 0, used = 0; };
-    std::unordered_map<Key, Region> regions;
+    // Integer trigram/bigram counts are temporary and can number in the
+    // hundreds of thousands. Keep them out of the allocator that owns the
+    // long-lived posting nodes. Extension keys still need string ownership.
+    using RegionTable = std::conditional_t<std::is_integral_v<Key>, DiskHashMap<Key, Region>,
+                                           std::unordered_map<Key, Region>>;
+    RegionTable regions;
     bool valid = true;
     enumerate([&](Key key, uint32_t) {
         auto& count = regions[key].count;
@@ -129,7 +134,7 @@ bool buildDiskPostingIndex(Map& output, Enumerate enumerate) {
     if (!valid || !ids.flush()) return false;
     std::unique_ptr<FILE, decltype(&fclose)> file(posting_detail::temporaryFile(nullptr), fclose);
     if (!file) return false;
-    Map result;
+    Map result(output.get_allocator());
     result.reserve(regions.size());
     bool hasMapped = false;
     for (auto& [key, region] : regions) {

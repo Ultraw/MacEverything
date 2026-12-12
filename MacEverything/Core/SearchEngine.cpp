@@ -66,9 +66,13 @@ SearchEngine::MemoryBreakdown SearchEngine::memoryBreakdown() const {
         }
         return bytes;
     };
-    auto stringMapBytes = [](const auto& map) {
-        size_t bytes = map.bucket_count() * sizeof(void*);
-        for (const auto& [key, list] : map) bytes += sizeof(key) + key.capacity() + sizeof(list) + sizeof(void*);
+    auto dictionaryBytes = [](const auto& map) {
+        if (const auto* pool = map.get_allocator().storage()) return pool->bytes().first;
+        return map.bucket_count() * sizeof(void*) + map.size() * (sizeof(*map.begin()) + sizeof(void*));
+    };
+    auto stringMapBytes = [&](const auto& map) {
+        size_t bytes = dictionaryBytes(map);
+        for (const auto& [key, _] : map) bytes += key.capacity();
         return bytes;
     };
     auto pathHashMapBytes = [](const auto& map, const auto& collisions) {
@@ -79,13 +83,10 @@ SearchEngine::MemoryBreakdown SearchEngine::memoryBreakdown() const {
         }
         return bytes;
     };
-    auto trigramMapBytes = [](const auto& map) {
-        size_t bytes = map.bucket_count() * sizeof(void*);
-        for (const auto& [_, list] : map) {
-            bytes += sizeof(Trigram) + sizeof(list) + list.capacity() * sizeof(uint32_t) + sizeof(void*);
-        }
-        return bytes;
-    };
+    auto trigramMapBytes = [&](const auto& map) { return dictionaryBytes(map) + postingBytes(map); };
+    for (const auto* pool : postingPoolsUnlocked()) {
+        if (pool) m.mappedPostingBytes += pool->bytes().second;
+    }
 
     m.mappedStringBytes = origNamePool_.mappedBytes() + namePool_.mappedBytes() +
                           pathPool_.mappedBytes() + pinyinInitialsPool_.mappedBytes();
@@ -132,10 +133,7 @@ SearchEngine::MemoryBreakdown SearchEngine::memoryBreakdown() const {
     m.extensionIndexApproxBytes = stringMapBytes(extensionIndex_);
     m.extensionIndexPostingBytes = postingBytes(extensionIndex_);
     m.cjkBigramEntries = cjkBigramIndex_.size();
-    m.cjkBigramApproxBytes = cjkBigramIndex_.bucket_count() * sizeof(void*);
-    for (const auto& [_, list] : cjkBigramIndex_) {
-        m.cjkBigramApproxBytes += sizeof(uint64_t) + sizeof(list) + sizeof(void*);
-    }
+    m.cjkBigramApproxBytes = dictionaryBytes(cjkBigramIndex_) + postingBytes(cjkBigramIndex_);
     m.cjkBigramPostingBytes = postingBytes(cjkBigramIndex_);
 
     m.totalApproxBytes =
@@ -600,12 +598,12 @@ uint32_t SearchEngine::removeByPathPrefix(const std::string& pathPrefix) {
     return removeByPathPrefixCollectingIndices(pathPrefix, nullptr);
 }
 
-std::vector<uint32_t> SearchEngine::prefixRecordCandidatesUnlocked(
+DiskVector<uint32_t> SearchEngine::prefixRecordCandidatesUnlocked(
         const std::string& lowerPrefix) const {
     auto canonicalPrefix = me::normalizeNFC(lowerPrefix);
     while (canonicalPrefix.size() > 1 && canonicalPrefix.back() == '/') canonicalPrefix.pop_back();
     auto fullScan = [&] {
-        std::vector<uint32_t> result;
+        DiskVector<uint32_t> result;
         for (uint32_t idx = 0; idx < types_.size(); ++idx) {
             if (types_[idx] == 0) continue;
             std::string fullPath = makeFullPath(
@@ -633,7 +631,7 @@ std::vector<uint32_t> SearchEngine::prefixRecordCandidatesUnlocked(
     if (nonAscii) {
         // Inspect unique parent paths, not every file. Unlike probing just NFC
         // and NFD trigrams this also handles mixed normalization in one path.
-        std::vector<uint32_t> result;
+        DiskVector<uint32_t> result;
         const auto slash = canonicalPrefix.rfind('/');
         const auto parent = slash == 0 ? std::string("/") : canonicalPrefix.substr(0, slash);
         for (uint32_t pi = 0; pi < pathPool_.entryCount(); ++pi) {
@@ -660,7 +658,7 @@ std::vector<uint32_t> SearchEngine::prefixRecordCandidatesUnlocked(
     bool allFound = false;
     auto pathCandidates = intersectPostingLists(pathTrigramIndex_, lowerPrefix, allFound);
     if (!allFound) return fullScan();
-    std::vector<uint32_t> result;
+    DiskVector<uint32_t> result;
     if (allFound) {
         for (uint32_t pathIdx : pathCandidates) {
             if (pathIdx >= pathIdxToRecords_.size()) continue;
@@ -682,8 +680,11 @@ std::vector<uint32_t> SearchEngine::prefixRecordCandidatesUnlocked(
     if (exactIdx != UINT32_MAX && exactIdx < types_.size() && types_[exactIdx] != 0) {
         result.push_back(exactIdx);
     }
-    std::sort(result.begin(), result.end());
-    result.erase(std::unique(result.begin(), result.end()), result.end());
+    if (result.size() > 1) {
+        std::sort(result.begin(), result.end());
+        auto last = std::unique(result.begin(), result.end());
+        result.resize(static_cast<size_t>(last - result.begin()));
+    }
     return result;
 }
 
@@ -826,9 +827,11 @@ DiskVector<uint32_t> SearchEngine::reconcileStoredPrefix(const std::string& pref
         const std::function<void()>& beforeInvalidation) {
     std::unique_lock lock(mutex_);
     auto key=[](const std::string& path){return me::normalizeNFC(me::toLower(path));};
-    DiskStringMap freshPaths,existing;
+    // A fresh path starts without an old ID. Fill its value in place when the
+    // old index contains a canonically equivalent spelling.
+    DiskStringMap freshPaths;
     freshPaths.reserve(records.size());
-    for(auto record:records)freshPaths[key(makeFullPath(record.path,record.name))]=1;
+    for (auto record : records) freshPaths[key(makeFullPath(record.path, record.name))] = UINT32_MAX;
     freshPaths.flush();
     std::vector<std::string> unavailable;
     for (const auto& root : unavailableRoots) unavailable.push_back(key(root));
@@ -839,36 +842,42 @@ DiskVector<uint32_t> SearchEngine::reconcileStoredPrefix(const std::string& pref
     };
     bool changed=false;
     for(uint32_t index:prefixRecordCandidatesUnlocked(me::toLower(prefix))) {
-        auto full=makeFullPath(pathPool_.str(pathIndices_[index]),origNamePool_.str(index));
-        auto canonical=key(full);
-        if(freshPaths.find(canonical)!=freshPaths.end()) {existing[canonical]=index;continue;}
+        auto full = makeFullPath(pathPool_.view(pathIndices_[index]), origNamePool_.view(index));
+        auto canonical = key(full);
+        if (auto* oldIndex = freshPaths.findValue(canonical)) {
+            *oldIndex = index;
+            continue;
+        }
         if (std::any_of(unavailable.begin(), unavailable.end(), [&](const auto& root) {
             return PathUtils::pathContainsOrEquals(root, canonical);
         })) continue;
         invalidate(index);removeByPathUnlocked(full);changed=true;
         maybeRepackPostingsUnlocked();
     }
-    existing.flush();
+    freshPaths.flush();
+    auto sameSpelling = [](std::string_view stored, const std::string& scanned) {
+        return stored == scanned || me::normalizeNFC(std::string(stored)) == me::normalizeNFC(scanned);
+    };
     for(auto record:records) {
         auto full=makeFullPath(record.path,record.name);
         uint32_t index=findIndexForLowerPathUnlocked(me::toLower(full));
         if(index==UINT32_MAX) {
-            auto found=existing.find(key(full));
-            if(found!=existing.end())index=found->second;
+            auto found = freshPaths.find(key(full));
+            if (found != freshPaths.end()) index = found->second;
         }
         if(index!=UINT32_MAX && index<types_.size() && types_[index]) {
-            auto previous=makeFullPath(pathPool_.str(pathIndices_[index]),origNamePool_.str(index));
             if(types_[index]==record.type && sizes_[index]==record.size && modTimes_[index]==record.modTime &&
                inodes_[index]==record.inode && devIds_[index]==record.devId &&
-               me::normalizeNFC(origNamePool_.str(index))==me::normalizeNFC(record.name) &&
-               me::normalizeNFC(pathPool_.str(pathIndices_[index]))==me::normalizeNFC(record.path))continue;
+               sameSpelling(origNamePool_.view(index), record.name) &&
+               sameSpelling(pathPool_.view(pathIndices_[index]), record.path)) continue;
             if (forceReads && updateRegularFileMetadataUnlocked(index, full, record)) {
                 (*forceReads)[full] = 1;
                 changed = true;
                 continue;
             }
             invalidate(index);
-            if(me::toLower(previous)!=me::toLower(full))removeByPathUnlocked(previous);
+            const auto previous = makeFullPath(pathPool_.view(pathIndices_[index]), origNamePool_.view(index));
+            if (me::toLower(previous) != me::toLower(full)) removeByPathUnlocked(previous);
         }
         updateByPathUnlocked(full,std::move(record));changed=true;
         maybeRepackPostingsUnlocked();
@@ -1134,11 +1143,11 @@ DiskHashMap<uint32_t, uint32_t> SearchEngine::compactRecords() {
 
     // Build trigram index, path trigram index, extension index, and recent cache outside any lock
     auto cdTrigramIndex = buildTrigramIndexFromData(cdTypes, cdNamePool, options_.enableDiskBackedPostings);
-    std::unordered_map<Trigram, PostingList> cdPinyinInitialsTrigramIndex;
+    PostingIndex<Trigram> cdPinyinInitialsTrigramIndex;
     if (options_.enablePinyinInitials) {
         cdPinyinInitialsTrigramIndex = buildTrigramIndexFromData(cdTypes, cdPinyinInitialsPool, options_.enableDiskBackedPostings);
     }
-    std::unordered_map<Trigram, PostingList> cdPathTrigramIndex;
+    PostingIndex<Trigram> cdPathTrigramIndex;
     DiskRecordGroups cdPathIdxToRecords;
     if (options_.enablePathTrigramIndex) {
         cdPathTrigramIndex = buildPathTrigramIndexFromData(cdPathPool, options_.enableDiskBackedPostings);
@@ -1576,10 +1585,17 @@ void SearchEngine::replayWALEntries(std::vector<WALEntry>&& entries) {
     noteIndexMutationUnlocked();
 }
 
+std::array<const PostingPoolStorage*, 5> SearchEngine::postingPoolsUnlocked() const {
+    return {nameTrigramIndex_.get_allocator().storage(), pinyinInitialsTrigramIndex_.get_allocator().storage(),
+            pathTrigramIndex_.get_allocator().storage(), extensionIndex_.get_allocator().storage(),
+            cjkBigramIndex_.get_allocator().storage()};
+}
+
 void SearchEngine::flushMappedStorageUnlocked() const {
     bool ok = filenameScopeWords_.flush() && pathIndices_.flush() && types_.flush() && sizes_.flush() && modTimes_.flush() &&
         inodes_.flush() && devIds_.flush() && origNamePool_.flush() && namePool_.flush() &&
         pathPool_.flush() && pinyinInitialsPool_.flush() && pathLookup_.flush() &&
         lowerPathLookup_.flush() && pathIndex_.flush() && pathIdxToRecords_.flush();
+    for (const auto* pool : postingPoolsUnlocked()) if (pool && !pool->flush()) ok = false;
     if (!ok) LOG_WARN("SearchEngine", "Derived mapped storage flush failed; keeping live pages and WAL intact");
 }

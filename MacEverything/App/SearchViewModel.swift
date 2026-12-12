@@ -170,7 +170,7 @@ final class SearchServiceModel: ObservableObject {
     private let settings = AppSettings.shared
     private var indexChangeTask: Task<Void, Never>?
     private var notificationObservers: [NSObjectProtocol] = []
-    let refreshThrottle = IndexRefreshThrottle()
+    private let refreshThrottle: IndexRefreshThrottle
 
     private static let indexChangeThrottleNs: UInt64 = 5_000_000_000 // 5 seconds
 
@@ -188,6 +188,16 @@ final class SearchServiceModel: ObservableObject {
     }
 
     private init() {
+        let app = NSApplication.shared
+        refreshThrottle = IndexRefreshThrottle(isFocused: app.isActive)
+        // Keep the shared refresh state current even when no search window is mounted.
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            notificationObservers.append(NotificationCenter.default.addObserver(forName: name, object: app, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.onApplicationFocusChanged(app.isActive)
+                }
+            })
+        }
         notificationObservers.append(NotificationCenter.default.addObserver(forName: .rebuildIndex, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 self?.rebuildIndex()
@@ -491,7 +501,7 @@ final class SearchServiceModel: ObservableObject {
         }
     }
 
-    func onWindowFocusChanged(_ focused: Bool) {
+    private func onApplicationFocusChanged(_ focused: Bool) {
         if refreshThrottle.focusChanged(focused) {
             performIndexRefresh()
             scheduleCooldown()
@@ -1387,16 +1397,12 @@ class SearchViewModel: ObservableObject {
         scrollTargetItemID = item.id
     }
 
-    func onWindowFocusChanged(_ focused: Bool) {
-        if !focused {
-            // Record search text to history when window loses focus
-            let text = searchText
-            let lower = text.lowercased()
-            if text.count >= 2 && !lower.hasPrefix("infile:") && !lower.hasPrefix("content:") {
-                historyStore.recordQuery(text)
-            }
+    func recordSearchOnFocusLoss() {
+        let text = searchText
+        let lower = text.lowercased()
+        if text.count >= 2 && !lower.hasPrefix("infile:") && !lower.hasPrefix("content:") {
+            historyStore.recordQuery(text)
         }
-        service.onWindowFocusChanged(focused)
     }
 
     func refreshForServiceUpdate() {

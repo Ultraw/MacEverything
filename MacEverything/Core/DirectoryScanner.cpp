@@ -170,7 +170,7 @@ void DirectoryScanner::scan(const std::vector<std::string>& rootPaths, const Sca
 DiskRecordStore DirectoryScanner::takeStoredResults() {
     DiskRecordStore merged;
     try {
-        for (const auto& shard : threadResults_) for (auto record : shard) merged.push_back(record);
+        for (auto& shard : threadResults_) merged.appendShard(std::move(shard));
         merged.flush();
     } catch(const std::exception& error) {
         LOG_ERROR("Scanner","Scan result merge failed: "<<error.what());

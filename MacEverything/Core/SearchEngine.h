@@ -3,7 +3,7 @@
 #include "DiskRecordStore.h"
 #include "ContentIndex.h" // for Trigram type and extractTrigrams/makeTrigram
 #include "StringPool.h"
-#include "PostingList.h"
+#include "PostingIndex.h"
 #include "DiskHashMap.h"
 #include "DiskRecordGroups.h"
 #include <array>
@@ -537,24 +537,25 @@ private:
     DiskHashMap<uint64_t, uint32_t> pathIndex_; // hash(lower fullPath) -> record index
     std::unordered_map<uint64_t, std::vector<uint32_t>> pathIndexCollisions_; // rare hash collision overflow
     std::atomic<uint32_t> liveCount_{0};
+    std::array<const PostingPoolStorage*, 5> postingPoolsUnlocked() const;
     void flushMappedStorageUnlocked() const;
     void maybeRepackPostingsUnlocked(bool forceCheck = false);
     uint32_t postingMutationsSinceCheck_ = 0;
     mutable std::shared_mutex mutex_;
 
     // Trigram inverted index for fast filename search
-    std::unordered_map<Trigram, PostingList> nameTrigramIndex_; // trigram -> record indices
-    std::unordered_map<Trigram, PostingList> pinyinInitialsTrigramIndex_; // trigram -> record indices
+    PostingIndex<Trigram> nameTrigramIndex_; // trigram -> record indices
+    PostingIndex<Trigram> pinyinInitialsTrigramIndex_; // trigram -> record indices
 
     // Path trigram index: two-level lookup for fast path-only matching
-    std::unordered_map<Trigram, PostingList> pathTrigramIndex_; // trigram -> sorted pathIdx
+    PostingIndex<Trigram> pathTrigramIndex_; // trigram -> sorted pathIdx
     DiskRecordGroups pathIdxToRecords_; // pathIdx -> sorted record indices
 
     // Extension index: extension string -> sorted record indices (files only)
-    std::unordered_map<std::string, PostingList> extensionIndex_;
+    PostingIndex<std::string> extensionIndex_;
 
     // CJK character-level bigram index: packed codepoint pair -> sorted record indices
-    std::unordered_map<uint64_t, PostingList> cjkBigramIndex_;
+    PostingIndex<uint64_t> cjkBigramIndex_;
 
     /// Intern a directory path into pathPool_. Returns pathPool_ index.
     /// Deduplicates via pathLookup_. Must be called under unique_lock.
@@ -591,7 +592,7 @@ private:
     /// Unlocked variants — caller must hold unique_lock on mutex_.
     bool removeByPathUnlocked(const std::string& fullPath);
     void updateByPathUnlocked(const std::string& fullPath, FileRecord&& updated);
-    std::vector<uint32_t> prefixRecordCandidatesUnlocked(const std::string& lowerPrefix) const;
+    DiskVector<uint32_t> prefixRecordCandidatesUnlocked(const std::string& lowerPrefix) const;
 
     /// Build trigram index from namePool_ (called inside loadRecords/compactRecords under lock)
     void buildTrigramIndex();
@@ -761,13 +762,13 @@ private:
     /// Returns sorted candidate indices, or empty if any trigram is missing.
     /// Sets allFound to false if any trigram is not in the index.
     static std::vector<uint32_t> intersectPostingLists(
-        const std::unordered_map<Trigram, PostingList>& index,
+        const PostingIndex<Trigram>& index,
         const std::string& keyword,
         bool& allFound);
 
     /// Intersect trigrams from multiple literal segments for complex glob pre-filtering.
     static std::vector<uint32_t> intersectPostingListsMulti(
-        const std::unordered_map<Trigram, PostingList>& index,
+        const PostingIndex<Trigram>& index,
         const std::vector<std::string>& segments,
         bool& allFound);
 
@@ -775,7 +776,7 @@ private:
     /// Each atom's trigrams are intersected internally, then results are unioned.
     /// Safe for both AND and OR semantics from FilteredRE2.
     static std::vector<uint32_t> unionPostingListsMulti(
-        const std::unordered_map<Trigram, PostingList>& index,
+        const PostingIndex<Trigram>& index,
         const std::vector<std::string>& segments);
 
     /// Build full path in a reusable buffer: path + '/' + name.
@@ -786,14 +787,14 @@ private:
                                    const char* nameData, uint16_t nameLen);
 
     /// Build trigram index from standalone data (no member access, used by COW compaction)
-    static std::unordered_map<Trigram, PostingList>
+    static PostingIndex<Trigram>
         buildTrigramIndexFromData(const DiskVector<uint8_t>& types,
                                   const StringPool& namePool, bool diskBacked = true);
 
     static StringPool buildPinyinInitialsPoolFromData(const StringPool& origNamePool);
 
     /// Build extension index from standalone data (no member access, used by COW compaction)
-    static std::unordered_map<std::string, PostingList>
+    static PostingIndex<std::string>
         buildExtensionIndexFromData(const DiskVector<uint8_t>& types,
                                     const StringPool& namePool, bool diskBacked = true);
 
@@ -802,11 +803,11 @@ private:
     static std::vector<uint64_t> extractCJKBigrams(const char* data, uint16_t len);
     void addCJKBigramsForRecord(uint32_t idx, const char* data, uint16_t len);
     void removeCJKBigramsForRecord(uint32_t idx, const char* data, uint16_t len);
-    static std::unordered_map<uint64_t, PostingList> buildCJKBigramIndexFromData(
+    static PostingIndex<uint64_t> buildCJKBigramIndexFromData(
         const DiskVector<uint8_t>& types, const StringPool& namePool, bool diskBacked = true);
 
     /// Build path trigram index from pathPool (lowercases on-the-fly)
-    static std::unordered_map<Trigram, PostingList>
+    static PostingIndex<Trigram>
         buildPathTrigramIndexFromData(const StringPool& pathPool, bool diskBacked = true);
 
     /// Build pathIdx -> record indices mapping from standalone data (used by COW compaction)

@@ -123,9 +123,12 @@ public:
         }
         return end();
     }
+    uint32_t* findValue(std::string_view key) {
+        const auto found = find(key);
+        return found == end() ? nullptr : &const_cast<Row*>(found.row)->second;
+    }
     uint32_t& operator[](std::string_view key) {
-        auto found = find(key);
-        if (found != end()) return const_cast<Row*>(found.row)->second;
+        if (auto* existing = findValue(key)) return *existing;
         if (key.size() > UINT32_MAX || rows_.size() >= UINT32_MAX) throw std::length_error("DiskStringMap limit");
         uint64_t h = hash(key); auto old = heads_.find(h);
         const uint32_t next = old == heads_.end() ? UINT32_MAX : old->second;

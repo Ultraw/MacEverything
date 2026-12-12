@@ -33,6 +33,36 @@ public:
         if(rows_.mappedBytes())flushedRows_=size();
         if(bytes_.mappedBytes())flushedBytes_=bytes_.size();
     }
+    // Join worker runs in scan order without materializing a pair of strings per row.
+    // The caller discards the entire scan if disk staging fails.
+    void appendShard(DiskRecordStore&& shard) {
+        if (shard.empty()) return;
+        if (empty()) {
+            *this = std::move(shard);
+            return;
+        }
+        constexpr size_t batchSize = 512;
+        for (size_t first = 0; first < shard.size(); first += batchSize) {
+            const size_t end = std::min(first + batchSize, shard.size());
+            const auto startOffset = shard.rows_[first].offset;
+            const auto& last = shard.rows_[end - 1];
+            const auto endOffset = last.offset + last.nameBytes + last.pathBytes;
+            const auto destination = bytes_.size();
+            if (endOffset != startOffset) {
+                bytes_.insert(bytes_.end(), shard.bytes_.data() + startOffset, shard.bytes_.data() + endOffset);
+                check(bytes_);
+            }
+            for (size_t i = first; i < end; ++i) {
+                auto row = shard.rows_[i];
+                row.offset = destination + (row.offset - startOffset);
+                rows_.push_back(row);
+                check(rows_);
+            }
+            flush();
+        }
+        shard.clear();
+    }
+
     void push_back(const FileRecord& r) {
         if(r.name.size()>UINT32_MAX||r.path.size()>UINT32_MAX) throw std::length_error("Scan path too long");
         Row row{bytes_.size(),uint32_t(r.name.size()),uint32_t(r.path.size()),r.size,r.inode,int64_t(r.modTime),r.devId,r.type,r.changeTime};

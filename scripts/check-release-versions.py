@@ -6,8 +6,9 @@ import sys
 from urllib.parse import unquote, urlsplit
 
 
-CURRENT_VERSION = "1.11.16"
-ALLOWED_VERSIONS = {"1.5.30", "1.11.15", CURRENT_VERSION}
+CURRENT_VERSION = "1.11.17"
+CURRENT_BUILD = "17"
+ALLOWED_VERSIONS = {"1.5.30", "1.11.15", "1.11.16", CURRENT_VERSION}
 VERSION_PATTERN = re.compile(r"(?<![\w.])v?1\.\d+\.\d+(?![\w.])")
 TEXT_SUFFIXES = {".md", ".h", ".cpp", ".mm", ".swift", ".plist", ".py", ".sh"}
 
@@ -16,7 +17,11 @@ def audit(root):
     errors = []
     plist = root / "MacEverything/Info.plist"
     with plist.open("rb") as stream:
-        version = plistlib.load(stream)["CFBundleShortVersionString"]
+        info = plistlib.load(stream)
+    version = info["CFBundleShortVersionString"]
+    build = info.get("CFBundleVersion")
+    if build != CURRENT_BUILD:
+        errors.append(f"{plist.relative_to(root)}: unexpected build number {build}")
     if version != CURRENT_VERSION:
         errors.append(f"{plist.relative_to(root)}: unexpected app version {version}")
     paths = [root / "README.md", root / "README_EN.md"]

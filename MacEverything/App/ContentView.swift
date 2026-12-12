@@ -451,11 +451,10 @@ struct ContentView: View {
             viewModel.onAdvancedFiltersChanged(from: oldValue, to: newValue)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            viewModel.onWindowFocusChanged(true)
             restoreSearchFocus()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-            viewModel.onWindowFocusChanged(false)
+            viewModel.recordSearchOnFocusLoss()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in
             restoreSearchInteraction()

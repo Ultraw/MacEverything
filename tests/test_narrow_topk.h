@@ -30,6 +30,61 @@ static void runNarrowTopKTests() {
     std::cout << "  Part 82: Narrow reuse and top-K\n";
     std::cout << "========================================\n\n";
 
+    // An unranked size filter must return the same ID window as a full
+    // predicate scan, even when a result window crosses parallel chunks.
+    {
+        constexpr uint64_t maximum = UINT64_MAX;
+        const uint64_t sizes[] = {0, 1, 4096, maximum - 1, maximum};
+        std::vector<FileRecord> records;
+        for (uint32_t i = 0; i < 10081; ++i) {
+            const char* parent = i % 7 == 0 ? "/content" : i % 11 == 0 ? "/visible/excluded" : "/visible";
+            const bool directory = i % 9 == 0;
+            records.push_back({"item" + std::to_string(i), parent, uint8_t(directory ? 2 : 1),
+                               directory ? 0 : sizes[i % 5], 10});
+        }
+        SearchEngine engine;
+        auto source = records;
+        engine.loadRecords(std::move(source));
+        engine.setFilenameScope({"/visible"}, {"/visible/excluded"});
+        constexpr uint32_t deleted = 2;
+        engine.removeByPath("/visible/item2");
+        struct SizeCase { const char* expression; uint64_t low, high; };
+        const SizeCase cases[] = {
+            {"size:0", 0, 0}, {"size:4096", 4096, 4096}, {"size:>1", 2, maximum},
+            {"size:>=1", 1, maximum}, {"size:<4096", 0, 4095}, {"size:<=4096", 0, 4096},
+            {"size:1..4096", 1, 4096}, {"size:..1", 0, 1}, {"size:4096..", 4096, maximum},
+            {"size:18446744073709551615", maximum, maximum},
+            {"size:>18446744073709551615", 1, 0}, {"size:<0", 1, 0}};
+        QueryTimingInfo timing;
+        for (const auto& spec : cases) {
+            std::vector<uint32_t> expected;
+            for (uint32_t id = 0; id < records.size(); ++id) {
+                const auto& row = records[id];
+                if (id != deleted && row.path == "/visible" && row.size >= spec.low && row.size <= spec.high)
+                    expected.push_back(id);
+            }
+            auto all = engine.queryAdvanced(spec.expression, 0, false, timing);
+            const auto compound = std::string(spec.expression) + " size:>=0";
+            check(all == expected && all == engine.queryAdvanced(compound, 0, false, timing),
+                  (std::string("Size: all matches in ID order for ") + spec.expression).c_str());
+            const std::vector<uint32_t> first(expected.begin(), expected.begin() + std::min<size_t>(731, expected.size()));
+            std::vector<uint32_t> captured;
+            QueryCandidateScope scope;
+            scope.captureLimit = expected.size();
+            scope.capturedIds = &captured;
+            auto limited = engine.queryAdvanced(spec.expression, 731, false, timing, 0, nullptr, &scope);
+            check(limited == first && !scope.captureExceeded && captured == expected,
+                  (std::string("Size: exact capture limit and truncated window for ") + spec.expression).c_str());
+            if (!expected.empty()) {
+                captured.clear();
+                scope.captureLimit = expected.size() - 1;
+                limited = engine.queryAdvanced(spec.expression, 731, false, timing, 0, nullptr, &scope);
+                check(limited == first && scope.captureExceeded && captured.empty(),
+                      (std::string("Size: exceeded capture limit retains the window for ") + spec.expression).c_str());
+            }
+        }
+    }
+
     {
         std::cout << "  --- full hit list survives a truncated window ---\n";
         SearchEngine typing;

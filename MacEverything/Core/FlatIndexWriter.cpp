@@ -354,7 +354,7 @@ bool FlatIndexWriter::load(SearchEngine& engine, IndexMetadata* outMeta, bool ma
     }
 
     // Helper: read a section from file, verify CRC, return raw bytes
-    auto readSectionRaw = [&](uint32_t sectionId, std::vector<uint8_t>& out) -> bool {
+    auto readSectionRaw = [&](uint32_t sectionId, auto& out) -> bool {
         if (sectionIdx[sectionId] == 0xFFFFFFFF) return false;
         const auto& entry = sections[sectionIdx[sectionId]];
         out.resize(entry.byteLength);
@@ -383,7 +383,7 @@ bool FlatIndexWriter::load(SearchEngine& engine, IndexMetadata* outMeta, bool ma
             return false;
         }
         const auto& entry = sections[sectionIdx[sectionId]];
-        std::vector<uint8_t> raw;
+        DiskVector<uint8_t> raw;
         const uint8_t* data = nullptr;
         if (mapping) {
             data = reinterpret_cast<const uint8_t*>(mapping->data()) + entry.offset;
@@ -402,10 +402,12 @@ bool FlatIndexWriter::load(SearchEngine& engine, IndexMetadata* outMeta, bool ma
         memcpy(&entryCount, data + 4 + bufSize, sizeof(entryCount));
         size_t pos = size_t(bufSize) + 8;
         if (entryCount > (entry.byteLength - pos) / sizeof(StringPool::Entry)) return false;
-        std::vector<StringPool::Entry> entries(entryCount);
+        // The on-disk table follows variable length strings and may be unaligned.
+        // Copy directly into mutable mapped storage; a 1.6M-row heap table is 12 MiB.
+        DiskVector<StringPool::Entry> entries(entryCount);
         if (entryCount) memcpy(entries.data(), data + pos, size_t(entryCount) * sizeof(StringPool::Entry));
-        if (mapping) return pool.loadMapped(mapping, entry.offset + 4, bufSize, std::move(entries));
-        std::vector<char> buffer(bufSize);
+        if (mapping) return pool.loadMappedStorage(mapping, entry.offset + 4, bufSize, std::move(entries));
+        DiskVector<char> buffer(bufSize);
         if (bufSize) memcpy(buffer.data(), data + 4, bufSize);
         pool.loadRaw(std::move(buffer), std::move(entries));
         return true;

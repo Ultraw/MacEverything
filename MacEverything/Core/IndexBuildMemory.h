@@ -8,9 +8,12 @@
 class ScopedIndexBuildReclaim {
 public:
     explicit ScopedIndexBuildReclaim(bool enabled) : enabled_(enabled) {}
-    ~ScopedIndexBuildReclaim() {
+    ~ScopedIndexBuildReclaim() { release(); }
+    void release() {
+        if (!enabled_) return;
+        enabled_ = false;
 #ifdef __APPLE__
-        if (enabled_) malloc_zone_pressure_relief(nullptr, 0);
+        malloc_zone_pressure_relief(nullptr, 0);
 #endif
     }
 private:

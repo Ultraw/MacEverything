@@ -16,7 +16,7 @@ final class IndexRefreshThrottle {
     var onRefresh: (() -> Void)?
 
     /// Whether the window is currently focused.
-    private(set) var isFocused: Bool = true
+    private(set) var isFocused: Bool
 
     /// Whether there are pending changes that haven't been refreshed yet.
     private(set) var isPending: Bool = false
@@ -26,6 +26,10 @@ final class IndexRefreshThrottle {
 
     /// Count of how many times onRefresh was invoked (for testing).
     private(set) var refreshCount: Int = 0
+
+    init(isFocused: Bool) {
+        self.isFocused = isFocused
+    }
 
     /// Called when an index change event arrives (e.g., from FSEvents).
     /// Returns true if a refresh was triggered, false if coalesced/deferred.
@@ -62,6 +66,7 @@ final class IndexRefreshThrottle {
     /// Returns true if a catch-up refresh was triggered on focus regain.
     @discardableResult
     func focusChanged(_ focused: Bool) -> Bool {
+        guard isFocused != focused else { return false }
         isFocused = focused
         if focused && isPending {
             isPending = false

@@ -10,7 +10,7 @@
 // ---------------------------------------------------------------------------
 
 std::vector<uint32_t> SearchEngine::intersectPostingLists(
-    const std::unordered_map<Trigram, PostingList>& index,
+    const PostingIndex<Trigram>& index,
     const std::string& keyword,
     bool& allFound) {
     allFound = true;
@@ -38,7 +38,7 @@ std::vector<uint32_t> SearchEngine::intersectPostingLists(
 }
 
 std::vector<uint32_t> SearchEngine::intersectPostingListsMulti(
-    const std::unordered_map<Trigram, PostingList>& index,
+    const PostingIndex<Trigram>& index,
     const std::vector<std::string>& segments,
     bool& allFound) {
     allFound = true;
@@ -82,7 +82,7 @@ std::vector<uint32_t> SearchEngine::intersectPostingListsMulti(
 }
 
 std::vector<uint32_t> SearchEngine::unionPostingListsMulti(
-    const std::unordered_map<Trigram, PostingList>& index,
+    const PostingIndex<Trigram>& index,
     const std::vector<std::string>& segments) {
     // For each segment, intersect its trigrams to get that segment's candidates.
     // Then UNION across all segments. This is safe for both AND and OR semantics
@@ -110,10 +110,10 @@ std::vector<uint32_t> SearchEngine::unionPostingListsMulti(
 // Name trigram index build / add / remove
 // ---------------------------------------------------------------------------
 
-std::unordered_map<Trigram, PostingList>
+PostingIndex<Trigram>
 SearchEngine::buildTrigramIndexFromData(const DiskVector<uint8_t>& types,
                                         const StringPool& namePool, bool diskBacked) {
-    std::unordered_map<Trigram, PostingList> index;
+    auto index = makePostingIndex<Trigram>(diskBacked);
     auto enumerate = [&](auto emit) {
     for (uint32_t i = 0; i < namePool.entryCount(); i++) {
         if (types[i] == 0 || !namePool.isLive(i)) continue;
@@ -261,10 +261,10 @@ static std::string extractExtFromName(const char* data, uint16_t len) {
     return std::string(data + dotPos + 1, len - dotPos - 1);
 }
 
-std::unordered_map<std::string, PostingList>
+PostingIndex<std::string>
 SearchEngine::buildExtensionIndexFromData(const DiskVector<uint8_t>& types,
                                            const StringPool& namePool, bool diskBacked) {
-    std::unordered_map<std::string, PostingList> index;
+    auto index = makePostingIndex<std::string>(diskBacked);
     auto enumerate = [&](auto emit) {
         for (uint32_t i = 0; i < namePool.entryCount(); ++i) {
             if (types[i] == 0 || !namePool.isLive(i)) continue;
@@ -313,9 +313,9 @@ void SearchEngine::removeExtensionForRecord(uint32_t idx,
 // Path trigram index build / add / remove
 // ---------------------------------------------------------------------------
 
-std::unordered_map<Trigram, PostingList>
+PostingIndex<Trigram>
 SearchEngine::buildPathTrigramIndexFromData(const StringPool& pathPool, bool diskBacked) {
-    std::unordered_map<Trigram, PostingList> index;
+    auto index = makePostingIndex<Trigram>(diskBacked);
     auto enumerate = [&](auto emit) {
     for (uint32_t pi = 0; pi < pathPool.entryCount(); pi++) {
         if (!pathPool.isLive(pi)) continue;
@@ -467,9 +467,9 @@ void SearchEngine::removeCJKBigramsForRecord(uint32_t idx, const char* data, uin
     }
 }
 
-std::unordered_map<uint64_t, PostingList> SearchEngine::buildCJKBigramIndexFromData(
+PostingIndex<uint64_t> SearchEngine::buildCJKBigramIndexFromData(
     const DiskVector<uint8_t>& types, const StringPool& namePool, bool diskBacked) {
-    std::unordered_map<uint64_t, PostingList> index;
+    auto index = makePostingIndex<uint64_t>(diskBacked);
     auto enumerate = [&](auto emit) {
     for (uint32_t i = 0; i < namePool.entryCount(); i++) {
         if (i >= types.size() || types[i] == 0) continue;

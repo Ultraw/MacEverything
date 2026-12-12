@@ -8,6 +8,36 @@
 
 inline void runPostingListStorageTests() {
     std::cout << "\n── Part 84: compressed disk postings ──\n";
+    {
+        auto map = makePostingIndex<uint32_t>(true);
+        map[1].insertValue(17);
+        auto* const original = &map.at(1);
+        for (uint32_t key = 2; key <= 3000; ++key) map[key].insertValue(key);
+        map.rehash(17000);
+        const auto* pool = map.get_allocator().storage();
+        CHECK(pool && pool->bytes().second > 0 && pool->flush());
+        CHECK(&map.at(1) == original && original->contains(17));
+
+        const auto retired = reinterpret_cast<uintptr_t>(&map.at(2));
+        map.erase(2);
+        map[3001].insertValue(22);
+        CHECK(reinterpret_cast<uintptr_t>(&map.at(3001)) == retired && !map.at(3001).contains(2));
+        auto copy = map;
+        CHECK(copy.get_allocator().storage() != pool && copy.size() == map.size());
+        copy.at(1).insertValue(23);
+        CHECK(!map.at(1).contains(23) && copy.at(1).contains(17));
+
+        auto moved = makePostingIndex<uint32_t>(false);
+        moved = std::move(map);
+        CHECK(moved.get_allocator().storage() == pool && &moved.at(1) == original);
+        auto ordinary = makePostingIndex<uint32_t>(false);
+        ordinary[9].insertValue(99);
+        ordinary.swap(moved);
+        CHECK(ordinary.get_allocator().storage() == pool && &ordinary.at(1) == original &&
+              moved.get_allocator().storage() == nullptr && moved.at(9).contains(99));
+        ordinary.clear();
+        CHECK(copy.get_allocator().storage()->flush() && copy.at(3001).contains(22));
+    }
     std::unordered_map<uint32_t, PostingList> index;
     std::set<uint32_t> expected;
     for (uint32_t i = 0; i < 20000; i += 3) {

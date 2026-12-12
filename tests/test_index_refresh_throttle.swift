@@ -34,7 +34,7 @@ func assertEqual<T: Equatable>(_ a: T, _ b: T, _ msg: String = "", file: String 
 
 @MainActor func testFocusedFirstEvent() {
     print("  test: focused first event triggers immediate refresh")
-    let t = IndexRefreshThrottle()
+    let t = IndexRefreshThrottle(isFocused: true)
     let triggered = t.indexChanged()
     check(triggered, "should trigger refresh")
     assertEqual(t.refreshCount, 1, "refreshCount")
@@ -44,7 +44,7 @@ func assertEqual<T: Equatable>(_ a: T, _ b: T, _ msg: String = "", file: String 
 
 @MainActor func testFocusedCoalesceDuringCooldown() {
     print("  test: focused events during cooldown are coalesced")
-    let t = IndexRefreshThrottle()
+    let t = IndexRefreshThrottle(isFocused: true)
     t.indexChanged()  // first — triggers refresh
     let r2 = t.indexChanged()  // during cooldown
     let r3 = t.indexChanged()  // during cooldown
@@ -56,7 +56,7 @@ func assertEqual<T: Equatable>(_ a: T, _ b: T, _ msg: String = "", file: String 
 
 @MainActor func testCooldownExpiredWithPending() {
     print("  test: cooldown expiry with pending triggers trailing refresh")
-    let t = IndexRefreshThrottle()
+    let t = IndexRefreshThrottle(isFocused: true)
     t.indexChanged()  // refresh #1
     t.indexChanged()  // coalesced, sets pending
     let trailing = t.cooldownExpired()
@@ -68,7 +68,7 @@ func assertEqual<T: Equatable>(_ a: T, _ b: T, _ msg: String = "", file: String 
 
 @MainActor func testCooldownExpiredNoPending() {
     print("  test: cooldown expiry without pending does nothing")
-    let t = IndexRefreshThrottle()
+    let t = IndexRefreshThrottle(isFocused: true)
     t.indexChanged()
     let trailing = t.cooldownExpired()
     check(!trailing, "no trailing refresh")
@@ -78,7 +78,7 @@ func assertEqual<T: Equatable>(_ a: T, _ b: T, _ msg: String = "", file: String 
 
 @MainActor func testUnfocusedEventsDeferred() {
     print("  test: unfocused events are deferred, never refresh")
-    let t = IndexRefreshThrottle()
+    let t = IndexRefreshThrottle(isFocused: true)
     t.focusChanged(false)  // lose focus
     let r1 = t.indexChanged()
     let r2 = t.indexChanged()
@@ -91,7 +91,7 @@ func assertEqual<T: Equatable>(_ a: T, _ b: T, _ msg: String = "", file: String 
 
 @MainActor func testFocusRegainWithPending() {
     print("  test: focus regain with pending triggers catch-up refresh")
-    let t = IndexRefreshThrottle()
+    let t = IndexRefreshThrottle(isFocused: true)
     t.focusChanged(false)
     t.indexChanged()  // deferred
     t.indexChanged()  // deferred
@@ -105,7 +105,7 @@ func assertEqual<T: Equatable>(_ a: T, _ b: T, _ msg: String = "", file: String 
 
 @MainActor func testFocusRegainWithoutPending() {
     print("  test: focus regain without pending does nothing")
-    let t = IndexRefreshThrottle()
+    let t = IndexRefreshThrottle(isFocused: true)
     t.focusChanged(false)
     let catchUp = t.focusChanged(true)
     check(!catchUp, "no catch-up needed")
@@ -114,7 +114,7 @@ func assertEqual<T: Equatable>(_ a: T, _ b: T, _ msg: String = "", file: String 
 
 @MainActor func testFocusedThenUnfocusedDuringCooldown() {
     print("  test: losing focus during cooldown, events deferred")
-    let t = IndexRefreshThrottle()
+    let t = IndexRefreshThrottle(isFocused: true)
     t.indexChanged()        // refresh #1, cooldown starts
     t.focusChanged(false)   // lose focus
     t.indexChanged()        // deferred (unfocused)
@@ -132,7 +132,7 @@ func assertEqual<T: Equatable>(_ a: T, _ b: T, _ msg: String = "", file: String 
 
 @MainActor func testCallbackInvoked() {
     print("  test: onRefresh callback invoked on each refresh")
-    let t = IndexRefreshThrottle()
+    let t = IndexRefreshThrottle(isFocused: true)
     var callbackCount = 0
     t.onRefresh = { callbackCount += 1 }
     t.indexChanged()
@@ -144,7 +144,7 @@ func assertEqual<T: Equatable>(_ a: T, _ b: T, _ msg: String = "", file: String 
 
 @MainActor func testFullCycle() {
     print("  test: full cycle — focused, unfocused, regain, events throughout")
-    let t = IndexRefreshThrottle()
+    let t = IndexRefreshThrottle(isFocused: true)
 
     // Phase 1: Focused, two events
     t.indexChanged()  // refresh #1
@@ -172,9 +172,20 @@ func assertEqual<T: Equatable>(_ a: T, _ b: T, _ msg: String = "", file: String 
     assertEqual(t.refreshCount, 4)
 }
 
+@MainActor func testBackgroundLaunch() {
+    let throttle = IndexRefreshThrottle(isFocused: false)
+    check(!throttle.indexChanged() && !throttle.indexChanged(), "background launch defers repeated index changes")
+    check(!throttle.cooldownExpired() && throttle.isPending, "changes wait for activation")
+    check(throttle.focusChanged(true), "first activation catches up")
+    check(!throttle.indexChanged(), "next active event is coalesced")
+    check(!throttle.focusChanged(true), "duplicate activation preserves the cooldown")
+    check(throttle.cooldownExpired(), "the coalesced change refreshes at cooldown expiry")
+    assertEqual(throttle.refreshCount, 2, "one catch-up and one trailing refresh")
+}
+
 @MainActor func testInitialState() {
     print("  test: initial state is focused, no pending, no cooldown")
-    let t = IndexRefreshThrottle()
+    let t = IndexRefreshThrottle(isFocused: true)
     check(t.isFocused, "starts focused")
     check(!t.isPending, "no pending")
     check(!t.isCooldownActive, "no cooldown")
@@ -190,6 +201,7 @@ struct TestRunner {
     @MainActor static func main() {
         print("Running IndexRefreshThrottle tests...")
         testInitialState()
+        testBackgroundLaunch()
         testFocusedFirstEvent()
         testFocusedCoalesceDuringCooldown()
         testCooldownExpiredWithPending()

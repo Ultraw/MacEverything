@@ -12,6 +12,33 @@
 #include <atomic>
 
 inline void runDiskMetadataStorageTests() {
+    {
+        DiskRecordStore combined, first, following;
+        first.push_back({"first", "/initial", 1, 100, 10, 7, 3, {14, 25}});
+        combined.appendShard(std::move(first));
+        CHECK(first.empty() && combined.size() == 1 && combined[0].name == "first");
+        auto shardRecord = [](uint32_t i) -> FileRecord {
+            // The first batch has no string bytes; the second starts with
+            // a path-only row followed by a name-only row.
+            auto name = i > 512 ? "图_" + std::to_string(i) : "";
+            auto path = i >= 512 && i != 513 ? "/目录/" + std::to_string(i % 19) : "";
+            return {name, path, 1, 100 + i, time_t(i), 7000 + i, 3, {time_t(i), long(5 * i)}};
+        };
+        for (uint32_t i = 0; i < 1027; ++i) following.push_back(shardRecord(i));
+        combined.appendShard(std::move(following));
+        CHECK(following.empty() && combined.size() == 1028 && combined[0].changeTime.tv_nsec == 25);
+        bool joinedInOrder = true;
+        for (uint32_t i = 0; i < 1027; ++i) {
+            const auto expect = shardRecord(i);
+            const auto actual = combined[i + 1];
+            joinedInOrder = joinedInOrder && actual.name == expect.name && actual.path == expect.path &&
+                actual.type == expect.type && actual.inode == expect.inode && actual.size == expect.size &&
+                actual.modTime == expect.modTime && actual.devId == expect.devId &&
+                actual.changeTime.tv_sec == expect.changeTime.tv_sec && actual.changeTime.tv_nsec == expect.changeTime.tv_nsec;
+        }
+        CHECK(joinedInOrder);
+    }
+
     DiskRecordStore staging;
     for(uint32_t i=0;i<20000;++i) staging.push_back({"文件_"+std::to_string(i)+".txt","/fixture/staging",1,i,time_t(i),i,7});
     CHECK(staging.size()==20000 && staging.mappedBytes()>0 && staging.heapBytes()<=128*1024);
@@ -35,6 +62,32 @@ inline void runDiskMetadataStorageTests() {
     CHECK(invalidated.size()==2 && stagedEngine.liveRecordCount()==20000);
     CHECK(stagedEngine.indexForPath("/fixture/staging/replacement_0.txt")==UINT32_MAX && stagedEngine.query("new_file.txt").size()==1);
     CHECK(stagedEngine.getRecord(stagedEngine.indexForPath("/fixture/staging/replacement_100.txt")).size==999);
+    {
+        SearchEngine engine;
+        const std::string composedDir = "/fixture/Caf\u00e9";
+        const std::string composedName = "r\u00e9sum\u00e9.txt";
+        FileRecord original{composedName, composedDir, 1, 1024, 20, 123, 7};
+        engine.loadRecords({original});
+        const auto originalId = engine.indexForPath(composedDir + "/" + composedName);
+        const auto originalEpoch = engine.snapshotForV6().mutationEpoch;
+        auto scanned = original;
+        scanned.name = "re\u0301sume\u0301.txt";
+        scanned.path = "/fixture/Cafe\u0301";
+        DiskRecordStore equivalent;
+        equivalent.push_back(scanned);
+        CHECK(engine.reconcileStoredPrefix("/fixture", equivalent).empty());
+        CHECK(originalId != UINT32_MAX && engine.indexForPath(composedDir + "/" + composedName) == originalId &&
+              engine.snapshotForV6().mutationEpoch == originalEpoch);
+
+        scanned.name[0] = 'R';
+        DiskRecordStore renamed;
+        renamed.push_back(scanned);
+        auto stale = engine.reconcileStoredPrefix("/fixture", renamed);
+        auto id = engine.indexForPath(scanned.path + "/" + scanned.name);
+        CHECK(stale.size() == 1 && stale[0] == originalId && engine.liveRecordCount() == 1);
+        CHECK(id != UINT32_MAX && engine.getRecord(id).name == scanned.name && engine.getRecord(id).path == scanned.path);
+    }
+
     EventInbox inbox; size_t scheduled=0;
     for(uint32_t begin=0;begin<20000;begin+=500) {
         std::vector<FileSystemWatcher::Event> events;

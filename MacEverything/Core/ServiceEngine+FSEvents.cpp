@@ -1068,6 +1068,9 @@ void ServiceEngine::rescanSubtreeNow(const std::string& dir,
             this->deferVolumeRescan(dirCopy, std::move(again));
             return;
         }
+        // Finish releasing scan staging before scheduling foreground refresh or completion.
+        freshRecords.clear();
+        reclaim.release();
         if (applied && onIndexChanged) onIndexChanged();
         notifyCompletion();
     });
