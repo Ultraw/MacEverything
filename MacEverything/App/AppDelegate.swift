@@ -1,7 +1,70 @@
 import Cocoa
+import Quartz
 import ServiceManagement
 import Combine
 import SwiftUI
+
+extension Notification.Name {
+    static let searchPanelDidHide = Notification.Name("searchPanelDidHide")
+}
+
+@MainActor
+final class SearchPanel: NSPanel {
+    private static let frameName = "MacEverythingSearchPanel"
+
+    init() {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 780, height: 540),
+                   styleMask: [.nonactivatingPanel, .titled, .resizable, .fullSizeContentView],
+                   backing: .buffered, defer: false)
+        title = "MacEverything"
+        identifier = SearchWindowSupport.windowIdentifier
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+        isFloatingPanel = true
+        level = .floating
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        isMovableByWindowBackground = true
+        hidesOnDeactivate = false
+        isOpaque = false
+        backgroundColor = .clear
+        tabbingMode = .disallowed
+        minSize = NSSize(width: 640, height: 420)
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            standardWindowButton(button)?.isHidden = true
+        }
+        contentView = NSHostingView(rootView: ContentView()
+            .environmentObject(ThemeManager.shared)
+            .ignoresSafeArea(.container, edges: .top))
+        if !setFrameUsingName(Self.frameName) { center() }
+        setFrameAutosaveName(Self.frameName)
+    }
+
+    static var isPreviewVisible: Bool {
+        QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+
+    override func orderOut(_ sender: Any?) {
+        let wasVisible = isVisible
+        super.orderOut(sender)
+        if wasVisible { NotificationCenter.default.post(name: .searchPanelDidHide, object: self) }
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        if attachedSheet == nil { orderOut(nil) }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "w" {
+            cancelOperation(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
 
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
@@ -11,7 +74,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
     private var hideDockItem: NSMenuItem?
     private var regexMenuItem: NSMenuItem?
     private var mcpMenuItems: [MCPClient: NSMenuItem] = [:]
-    private(set) var activeSearchWindow: NSWindow?
+    private var searchPanel: SearchPanel?
     private var auxiliarySearchWindows: [NSWindow] = []
     private var settingsSink: AnyCancellable?
     private var languageSink: AnyCancellable?
@@ -39,20 +102,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
                 RegexHelpWindowController.shared.refreshLocalization()
             }
 
-        let shouldMinimize = Self.shouldStartMinimized()
+        // Start indexing even when the panel is initially off screen.
+        _ = SearchServiceModel.shared
+        let panel = SearchPanel()
+        searchPanel = panel
+        panel.delegate = self
+        if !Self.shouldStartMinimized() { showPanel() }
 
-        // Delay by one frame to let SwiftUI create the window
-        DispatchQueue.main.async { [weak self] in
-            self?.activeSearchWindow = self?.frontmostSearchWindow()
-            self?.activeSearchWindow.map { window in
-                window.delegate = self
-                SearchWindowSupport.configure(window, searchText: "", presentation: .window)
-            }
-            if shouldMinimize {
-                self?.activeSearchWindow?.orderOut(nil)
-                NSApp.hide(nil)
-            }
-        }
+        NotificationCenter.default.addObserver(self, selector: #selector(toggleWindow),
+                                               name: .toggleSearchPanel, object: nil)
         hotkeyManager = HotkeyManager()
         hotkeyManager?.register()
         setupStatusBar()
@@ -197,10 +255,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
     // MARK: - NSMenuDelegate
 
     func menuWillOpen(_ menu: NSMenu) {
-        activeSearchWindow = frontmostSearchWindow() ?? activeSearchWindow
         if let item = menu.items.first {
-            let isVisible = (activeSearchWindow?.isVisible ?? false) && !NSApp.isHidden
-            item.title = isVisible ? L10n.tr("Hide MacEverything") : L10n.tr("Show MacEverything")
+            item.title = searchPanel?.isVisible == true ? L10n.tr("Hide MacEverything") : L10n.tr("Show MacEverything")
         }
         launchAtLoginItem?.state = SMAppService.mainApp.status == .enabled ? .on : .off
         hideDockItem?.state = isDockIconHidden ? .on : .off
@@ -214,16 +270,39 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
     // MARK: - Menu Actions
 
     @objc private func toggleWindow() {
-        activeSearchWindow = frontmostSearchWindow() ?? activeSearchWindow
-        if let window = activeSearchWindow, window.isVisible, !NSApp.isHidden {
-            NSApp.hide(nil)
+        guard let panel = searchPanel, panel.attachedSheet == nil, NSApp.modalWindow == nil else { return }
+        if panel.isVisible && (panel.isKeyWindow || NSApp.keyWindow?.parent === panel) {
+            panel.orderOut(nil)
         } else {
-            NSApp.activate(ignoringOtherApps: true)
-            if let window = activeSearchWindow {
-                SearchWindowSupport.restore(window)
-            } else {
-                newSearchTab()
-            }
+            showPanel()
+        }
+    }
+
+    private func showPanel() {
+        guard let panel = searchPanel else { return }
+        if SearchPanel.isPreviewVisible { QLPreviewPanel.shared().orderOut(nil) }
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        panel.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.async {
+            guard panel.isKeyWindow else { return }
+            NotificationCenter.default.post(name: .searchWindowDidRestore, object: panel)
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showPanel()
+        return false
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        guard let panel = searchPanel, notification.object as? NSWindow === panel else { return }
+        // AppKit finishes attaching sheets and transferring key status on the next run loop.
+        DispatchQueue.main.async {
+            guard panel.isVisible, !panel.isKeyWindow, panel.attachedSheet == nil,
+                  NSApp.modalWindow == nil, NSApp.keyWindow?.parent !== panel,
+                  !(NSApp.keyWindow is QLPreviewPanel),
+                  !SearchPanel.isPreviewVisible else { return }
+            panel.orderOut(nil)
         }
     }
 
@@ -239,6 +318,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
     private func createSearchWindow(presentation: SearchWindowSupport.Presentation) -> NSWindow {
         NSApp.activate(ignoringOtherApps: true)
         let tabTarget = presentation == .tab ? targetSearchWindowForNewTab() : nil
+        searchPanel?.orderOut(nil)
         let hostingController = NSHostingController(rootView: ContentView().environmentObject(ThemeManager.shared))
         let win = NSWindow(contentViewController: hostingController)
         win.styleMask = NSWindow.StyleMask([.titled, .closable, .miniaturizable, .resizable])
@@ -247,48 +327,30 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         win.delegate = self
         SearchWindowSupport.configure(win, searchText: "", presentation: presentation, tabTarget: tabTarget)
         if let tabTarget {
-            SearchWindowSupport.restore(tabTarget)
             tabTarget.addTabbedWindow(win, ordered: .above)
         } else {
             win.center()
         }
         SearchWindowSupport.restore(win)
         auxiliarySearchWindows.append(win)
-        activeSearchWindow = win
         return win
     }
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         auxiliarySearchWindows.removeAll { $0 === window }
-        if activeSearchWindow === window {
-            activeSearchWindow = frontmostSearchWindow()
-        }
-    }
-
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard SearchWindowSupport.isSearchWindow(sender) else { return true }
-        activeSearchWindow = sender
-        if hasOtherSearchWindows(than: sender) {
-            return true
-        }
-        NSApp.hide(nil)
-        return false
     }
 
     @objc private func rebuildIndex() {
-        NSApp.activate(ignoringOtherApps: true)
-        activeSearchWindow?.makeKeyAndOrderFront(nil)
+        showPanel()
         NotificationCenter.default.post(name: .rebuildIndex, object: nil)
     }
 
     @objc private func openShortcutSettings() {
-        NSApp.activate(ignoringOtherApps: true)
         GeneralSettingsWindowController.shared.showWindow(tab: .shortcuts)
     }
 
     @objc private func openSettings() {
-        NSApp.activate(ignoringOtherApps: true)
         GeneralSettingsWindowController.shared.showWindow()
     }
 
@@ -351,27 +413,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         NSApp.activationPolicy() == .accessory || NSApp.activationPolicy() == .prohibited
     }
 
-    private func frontmostSearchWindow() -> NSWindow? {
-        NSApp.orderedWindows.first { window in
-            SearchWindowSupport.isSearchWindow(window)
-        }
-    }
-
     private func targetSearchWindowForNewTab() -> NSWindow? {
-        if let keyWindow = NSApp.keyWindow,
-           SearchWindowSupport.isSearchWindow(keyWindow) {
-            return keyWindow
-        }
-        if let mainWindow = NSApp.mainWindow,
-           SearchWindowSupport.isSearchWindow(mainWindow) {
-            return mainWindow
-        }
-        return frontmostSearchWindow() ?? activeSearchWindow
-    }
-
-    private func hasOtherSearchWindows(than closingWindow: NSWindow) -> Bool {
-        NSApp.windows.contains { window in
-            window !== closingWindow && SearchWindowSupport.isSearchWindow(window)
+        // A nonactivating panel cannot share an AppKit tab group with regular windows.
+        NSApp.orderedWindows.first { window in
+            auxiliarySearchWindows.contains { $0 === window }
         }
     }
 

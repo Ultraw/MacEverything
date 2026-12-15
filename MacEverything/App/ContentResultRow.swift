@@ -108,7 +108,7 @@ struct ContentResultRow: View {
     }
 
     private func revealInFinder() {
-        NSWorkspace.shared.selectFile(item.filePath, inFileViewerRootedAtPath: "")
+        FileActions.revealInFinder(path: item.filePath)
     }
 
     private func openInFinder() {

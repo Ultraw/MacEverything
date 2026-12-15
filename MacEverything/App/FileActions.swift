@@ -14,6 +14,7 @@ enum FileActions {
     }
 
     static func open(_ url: URL, isApplication: Bool = false) {
+        (NSApp.keyWindow as? SearchPanel)?.orderOut(nil)
         let configuration = NSWorkspace.OpenConfiguration()
         let completion: @Sendable (NSRunningApplication?, Error?) -> Void = { _, error in
             guard let error else { return }
@@ -40,6 +41,7 @@ enum FileActions {
 
     static func open(_ urls: [URL], withApplicationAt applicationURL: URL) {
         guard !urls.isEmpty else { return }
+        (NSApp.keyWindow as? SearchPanel)?.orderOut(nil)
         let configuration = NSWorkspace.OpenConfiguration()
         NSWorkspace.shared.open(
             urls,
@@ -110,11 +112,17 @@ enum FileActions {
     }
 
     static func revealInFinder(_ item: FileItem) {
-        NSWorkspace.shared.selectFile(item.fullPath, inFileViewerRootedAtPath: "")
+        revealInFinder(path: item.fullPath)
+    }
+
+    static func revealInFinder(path: String) {
+        (NSApp.keyWindow as? SearchPanel)?.orderOut(nil)
+        NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "")
     }
 
     static func revealInFinder(_ items: [FileItem]) {
         guard !items.isEmpty else { return }
+        (NSApp.keyWindow as? SearchPanel)?.orderOut(nil)
         NSWorkspace.shared.activateFileViewerSelecting(
             items.map { URL(fileURLWithPath: $0.fullPath) }
         )

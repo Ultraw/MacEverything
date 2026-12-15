@@ -17,12 +17,9 @@ struct MacEverythingApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("MacEverything", id: "search") {
-            ContentView()
-                .environmentObject(ThemeManager.shared)
+        Settings {
+            EmptyView()
         }
-        .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 780, height: 540)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button(L10n.tr("New Search Tab")) {
@@ -102,7 +99,7 @@ struct MacEverythingApp: App {
                 }
             }
 
-            CommandGroup(after: .appSettings) {
+            CommandGroup(replacing: .appSettings) {
                 Button(L10n.tr("Rebuild Index")) {
                     NotificationCenter.default.post(name: .rebuildIndex, object: nil)
                 }
@@ -183,6 +180,7 @@ class GeneralSettingsWindowController: NSObject, NSWindowDelegate {
     private let navigation = SettingsNavigation()
 
     func showWindow(tab: SettingsTab? = nil) {
+        NSApp.activate(ignoringOtherApps: true)
         if let tab { navigation.tab = tab }
         if let existing = window, existing.isVisible {
             existing.makeKeyAndOrderFront(nil)

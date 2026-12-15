@@ -5,7 +5,7 @@ struct SearchStatusBar: View {
     @Binding var showingExport: Bool
     @ObservedObject private var service = SearchServiceModel.shared
     @ObservedObject private var settings = AppSettings.shared
-    @State private var showingAdvancedFilters = false
+    @Binding var showingAdvancedFilters: Bool
 
     private static let textFont = Font.system(size: 12).monospacedDigit()
     private static let iconSize: CGFloat = 14

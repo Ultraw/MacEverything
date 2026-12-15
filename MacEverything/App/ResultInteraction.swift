@@ -1,6 +1,20 @@
 import AppKit
 import SwiftUI
 
+enum SearchEscapeAction {
+    case dismissPopover, dismissPreview, hidePanel, focusSearch, dismissAI, clearQuery, hideApp
+
+    static func resolve(isPanel: Bool, hasPopover: Bool, hasPreview: Bool,
+                        listFocused: Bool, showsAI: Bool, hasQuery: Bool) -> Self {
+        if hasPopover { return .dismissPopover }
+        if hasPreview { return .dismissPreview }
+        if isPanel { return .hidePanel }
+        if listFocused { return .focusSearch }
+        if showsAI { return .dismissAI }
+        return hasQuery ? .clearQuery : .hideApp
+    }
+}
+
 enum ResultPagination {
     static func nextEnd(currentCount: Int, totalCount: Int, pageSize: Int) -> Int {
         guard currentCount >= 0, totalCount >= 0, pageSize > 0 else { return currentCount }

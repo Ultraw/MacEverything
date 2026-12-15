@@ -182,6 +182,8 @@ struct HighlightedSearchField: NSViewRepresentable {
         scrollView.hasVerticalScroller = false
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
+        // The search field occupies the panel's transparent title bar.
+        scrollView.automaticallyAdjustsContentInsets = false
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = false
 
@@ -415,7 +417,7 @@ class HighlightedNSTextView: NSTextView {
             }
         }
         // ESC - layered dismiss
-        if event.keyCode == 53 { // Escape
+        if event.keyCode == 53 && !hasMarkedText() { // Escape
             onEscape?()
             return
         }

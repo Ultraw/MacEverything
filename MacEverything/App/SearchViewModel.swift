@@ -198,6 +198,15 @@ final class SearchServiceModel: ObservableObject {
                 }
             })
         }
+        // A nonactivating panel receives keyboard focus while another app stays active.
+        for name in [NSWindow.didBecomeKeyNotification, .searchPanelDidHide] {
+            notificationObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                guard note.object is SearchPanel else { return }
+                MainActor.assumeIsolated {
+                    self?.onApplicationFocusChanged(app.isActive || name == NSWindow.didBecomeKeyNotification)
+                }
+            })
+        }
         notificationObservers.append(NotificationCenter.default.addObserver(forName: .rebuildIndex, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 self?.rebuildIndex()

@@ -32,6 +32,8 @@
 
 The screenshot above shows the current `main` branch. New users see names and paths on separate lines. If you already use List or Grid, the app keeps that preference. Choose the first view button below the search field to try Two Lines.
 
+- **Quick search panel.** Press your global shortcut (⌥Space by default) and start typing. Press it again, press Esc, click outside, open a result or reveal it in Finder to dismiss the panel. Your query stays in place for next time. If filters, export or Quick Look are open, Esc dismisses them first.
+- **Keep results in view.** Press ⇧⌘N for a separate window, then ⌘N to add tabs. These windows stay open when you dismiss the panel.
 - **Compare files with the same name.** Press ⌘2 to put paths first or ⌘4 to sort by modification date and show dates on the right.
 - **Filter and organize.** File types and the folder filter sit below the search field. The bottom bar shows index and match counts, elapsed time, sorting, export, advanced filters and settings. Hover over the index count for memory usage.
 - **Manage settings.** Press ⌘, to review shortcuts and adjust indexing, content search and appearance. Edit extensions and rebuild the content index on the same page.

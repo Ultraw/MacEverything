@@ -1,6 +1,10 @@
 import Cocoa
 import Carbon.HIToolbox
 
+extension Notification.Name {
+    static let toggleSearchPanel = Notification.Name("toggleSearchPanel")
+}
+
 @MainActor
 class HotkeyManager {
     private var hotKeyRef: EventHotKeyRef?
@@ -50,17 +54,7 @@ class HotkeyManager {
             var eventSpec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                           eventKind: UInt32(kEventHotKeyPressed))
             InstallEventHandler(GetApplicationEventTarget(), { _, event, _ -> OSStatus in
-                let mainWindow = NSApp.orderedWindows.first { SearchWindowSupport.isSearchWindow($0) }
-                if NSApp.isActive, let window = mainWindow, window.isVisible, !NSApp.isHidden {
-                    NSApp.hide(nil)
-                } else {
-                    NSApp.activate(ignoringOtherApps: true)
-                    if let window = mainWindow {
-                        SearchWindowSupport.restore(window)
-                    } else if let appDelegate = NSApp.delegate as? AppDelegate {
-                        appDelegate.newSearchTab()
-                    }
-                }
+                NotificationCenter.default.post(name: .toggleSearchPanel, object: nil)
                 return noErr
             }, 1, &eventSpec, nil, &eventHandlerRef)
         }

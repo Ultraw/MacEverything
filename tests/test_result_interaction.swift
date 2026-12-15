@@ -52,6 +52,20 @@ private func expect(_ actual: CGFloat, _ expected: CGFloat, _ message: String) {
 @main
 struct ResultInteractionTests {
     static func main() {
+        func escape(panel: Bool = true, popover: Bool = false, preview: Bool = false,
+                    list: Bool = false, ai: Bool = false, query: Bool = true) -> SearchEscapeAction {
+            .resolve(isPanel: panel, hasPopover: popover, hasPreview: preview,
+                     listFocused: list, showsAI: ai, hasQuery: query)
+        }
+        expect(escape() == .hidePanel, true, "hide panel without clearing the search")
+        expect(escape(list: true, ai: true) == .hidePanel, true, "hide panel from results")
+        expect(escape(popover: true) == .dismissPopover, true, "dismiss filter or export first")
+        expect(escape(preview: true, list: true) == .dismissPreview, true, "return from Quick Look")
+        expect(escape(panel: false, list: true) == .focusSearch, true, "leave regular window open")
+        expect(escape(panel: false, ai: true) == .dismissAI, true, "dismiss AI in a regular window")
+        expect(escape(panel: false) == .clearQuery, true, "clear regular window search")
+        expect(escape(panel: false, query: false) == .hideApp, true, "hide empty regular window")
+
         expect(ResultRowMetrics.stackedHeight(configuredHeight: 24, fontLineHeight: 16),
                42, "two-line results must leave room for the path")
         expect(ResultRowMetrics.stackedHeight(configuredHeight: 60, fontLineHeight: 16),

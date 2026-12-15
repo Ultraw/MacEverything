@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var showsAI = false
     @State private var showPathFilter = false
     @State private var showingExport = false
+    @State private var showingAdvancedFilters = false
     @State private var searchFieldFocusRequest = 0
     @State private var gridWidth: CGFloat = 800
     @State private var resultColumnWidth: CGFloat = 0
@@ -26,9 +27,6 @@ struct ContentView: View {
             WindowReader { window in
                 hostWindow = window
                 viewModel.registerActiveWindow(window)
-                if SearchWindowSupport.isSearchWindow(window) {
-                    window.delegate = NSApp.delegate as? NSWindowDelegate
-                }
                 updateSearchWindowTitle()
             }
             .frame(width: 0, height: 0)
@@ -404,7 +402,8 @@ struct ContentView: View {
             }
 
             Divider()
-            SearchStatusBar(viewModel: viewModel, showingExport: $showingExport)
+            SearchStatusBar(viewModel: viewModel, showingExport: $showingExport,
+                            showingAdvancedFilters: $showingAdvancedFilters)
         }
         .frame(minWidth: 640, minHeight: 420)
         .background(.ultraThinMaterial)
@@ -450,6 +449,12 @@ struct ContentView: View {
             restoreSearchFocus()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            if !(hostWindow is SearchPanel) { viewModel.recordSearchOnFocusLoss() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .searchPanelDidHide)) { notification in
+            guard let panel = notification.object as? SearchPanel, hostWindow === panel else { return }
+            showingExport = false
+            showingAdvancedFilters = false
             viewModel.recordSearchOnFocusLoss()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in
@@ -499,28 +504,30 @@ struct ContentView: View {
     }
 
     private func handleEscape() {
-        if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
+        switch SearchEscapeAction.resolve(
+            isPanel: hostWindow is SearchPanel,
+            hasPopover: showingExport || showingAdvancedFilters,
+            hasPreview: SearchPanel.isPreviewVisible,
+            listFocused: resultListFocused, showsAI: showsAI,
+            hasQuery: !viewModel.searchText.isEmpty
+        ) {
+        case .dismissPopover:
+            showingExport = false
+            showingAdvancedFilters = false
+        case .dismissPreview:
             QLPreviewPanel.shared().orderOut(nil)
-            if resultListFocused {
-                resultListFocused = false
-                isSearchFieldFocused = true
-            }
-            return
-        }
-        if resultListFocused {
-            resultListFocused = false
-            isSearchFieldFocused = true
-            return
-        }
-        if showsAI {
+            restoreSearchFocus()
+        case .hidePanel:
+            hostWindow?.cancelOperation(nil)
+        case .focusSearch:
+            restoreSearchFocus()
+        case .dismissAI:
             showsAI = false
-            return
-        }
-        if !viewModel.searchText.isEmpty {
+        case .clearQuery:
             viewModel.searchText = ""
-            return
+        case .hideApp:
+            NSApp.hide(nil)
         }
-        NSApp.hide(nil)
     }
 }
 
