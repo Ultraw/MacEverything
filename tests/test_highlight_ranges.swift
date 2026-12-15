@@ -392,6 +392,14 @@ func testRegexUnicodeEmptyAndBounds() {
 @main
 struct TestRunner {
     static func main() {
+        let snippet = "建筑 Atlas Studio · atlas studio · Atlas"
+        let hits = contentSnippetRanges(in: snippet, keyword: "Atlas Studio")
+        assertEqual(hits.map { String(snippet[$0]) }, ["Atlas Studio", "atlas studio"],
+                    "content uses the literal phrase without the infile: prefix")
+        assertEqual(contentSnippetRanges(in: "a*b aab", keyword: "a*b").count, 1,
+                    "content does not interpret a wildcard as filename syntax")
+        check(contentSnippetRanges(in: snippet, keyword: "").isEmpty, "empty content keyword")
+
         print("Running highlight range computation tests...")
 
         // computeRangesForHint

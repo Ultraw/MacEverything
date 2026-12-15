@@ -517,3 +517,16 @@
 "Processing files…" = "Processing files…";
 
 "Some file operations could not be completed" = "Some file operations could not be completed";
+"Two Lines" = "Two Lines";
+"AI Search" = "AI Search";
+"Remove .%@" = "Remove .%@";
+"Apply and Rebuild" = "Apply and Rebuild";
+"Enable Apple Intelligence in System Settings to use AI search." = "Enable Apple Intelligence in System Settings to use AI search.";
+"The on-device model is not ready. Try again later." = "The on-device model is not ready. Try again later.";
+"Apple Intelligence is unavailable on this Mac." = "Apple Intelligence is unavailable on this Mac.";
+"AI search requires macOS 26 and Apple Intelligence." = "AI search requires macOS 26 and Apple Intelligence.";
+"Describe the files to find." = "Describe the files to find.";
+"Could not translate this query. Try different wording." = "Could not translate this query. Try different wording.";
+"Ready" = "Ready";
+"Check" = "Check";
+"The on-device model suggests filters as you type. Choose Apply to replace the search text." = "The on-device model suggests filters as you type. Choose Apply to replace the search text.";

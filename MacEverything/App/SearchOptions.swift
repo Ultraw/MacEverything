@@ -67,30 +67,39 @@ struct SearchOptionBadges: View {
         if options.hasActiveOptions {
             HStack(spacing: 4) {
                 if options.isRegex {
-                    badge(".*", color: .purple) { options.isRegex.toggle() }
+                    badge(".*", title: "Use Regular Expression (Advanced)") { options.isRegex.toggle() }
                 }
                 if options.isCaseSensitive {
-                    badge("Aa", color: .orange) { options.isCaseSensitive.toggle() }
+                    badge("Aa", title: "Case Sensitive") { options.isCaseSensitive.toggle() }
                 }
                 if options.isWholeWord {
-                    badge("W", color: .blue) { options.isWholeWord.toggle() }
+                    badge("\\b", title: "Whole Word") { options.isWholeWord.toggle() }
                 }
                 if options.isMatchFilename {
-                    badge("FN", color: .green) { options.isMatchFilename.toggle() }
+                    badge("FN", title: "Match Filename") { options.isMatchFilename.toggle() }
                 }
             }
         }
     }
 
-    private func badge(_ text: String, color: Color, action: @escaping () -> Void) -> some View {
+    private func badge(_ text: String, title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(text)
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundColor(.white)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background(RoundedRectangle(cornerRadius: 4).fill(color))
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2.5)
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.12))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 0.5)
+                )
         }
         .buttonStyle(.plain)
+        .help(L10n.tr(title))
+        .accessibilityLabel(L10n.tr(title))
     }
 }

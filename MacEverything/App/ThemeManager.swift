@@ -10,7 +10,7 @@ final class ThemeManager: ObservableObject {
     @Published private(set) var resolvedTextColor: Color = .primary
     @Published private(set) var bodyFont: Font = .system(size: 13)
     @Published private(set) var bodyNSFont: NSFont = .systemFont(ofSize: 13)
-    @Published private(set) var searchFieldNSFont: NSFont = .systemFont(ofSize: 26)
+    @Published private(set) var searchFieldNSFont: NSFont = .systemFont(ofSize: 21)
 
     private var settingsSink: AnyCancellable?
     private var appearanceObserver: NSObjectProtocol?
@@ -66,11 +66,11 @@ final class ThemeManager: ObservableObject {
         if family.isEmpty || !NSFontManager.shared.availableFontFamilies.contains(family) {
             bodyFont = .system(size: size)
             bodyNSFont = .systemFont(ofSize: size)
-            searchFieldNSFont = .systemFont(ofSize: 26)
+            searchFieldNSFont = .systemFont(ofSize: 21)
         } else {
             bodyFont = .custom(family, size: size)
             bodyNSFont = NSFont(name: family, size: size) ?? .systemFont(ofSize: size)
-            searchFieldNSFont = NSFont(name: family, size: 26) ?? .systemFont(ofSize: 26)
+            searchFieldNSFont = NSFont(name: family, size: 21) ?? .systemFont(ofSize: 21)
         }
     }
 

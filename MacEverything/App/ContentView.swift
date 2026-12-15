@@ -12,6 +12,7 @@ struct ContentView: View {
     @State private var hostWindow: NSWindow?
     @FocusState private var isSearchFieldFocused: Bool
     @State private var resultListFocused = false
+    @State private var showsAI = false
     @State private var showPathFilter = false
     @State private var showingExport = false
     @State private var searchFieldFocusRequest = 0
@@ -35,16 +36,15 @@ struct ContentView: View {
             // Permission banner
             PermissionView()
 
-            // Search bar (Alfred-style)
-            HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundColor(.blue)
+            HStack(spacing: 10) {
+                Image(systemName: showsAI ? "sparkles" : "magnifyingglass")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(showsAI ? Color.purple : Color.secondary)
                 HighlightedSearchField(
                     text: $viewModel.searchText,
                     placeholder: settings.contentIndexingEnabled
-                        ? L10n.tr("Search filenames (Chinese initials supported; Cmd+N for new tab; infile: for content)")
-                        : L10n.tr("Search filenames (Chinese initials supported; Cmd+N for new tab)"),
+                        ? L10n.tr("Search files... (infile: for content search)")
+                        : L10n.tr("Search files..."),
                     ghostSuggestion: viewModel.ghostSuggestion,
                     isFocused: $isSearchFieldFocused,
                     onTab: {
@@ -70,30 +70,35 @@ struct ContentView: View {
                     },
                     focusRequest: searchFieldFocusRequest
                 )
-                .frame(height: 34)
+                .frame(height: 32)
                 .onChange(of: viewModel.searchText) {
                     viewModel.onSearchTextChanged()
                     updateSearchWindowTitle()
                 }
                 SearchOptionBadges(options: searchOptions)
                 Button {
-                    NSApp.activate(ignoringOtherApps: true)
-                    GeneralSettingsWindowController.shared.showWindow()
+                    showsAI.toggle()
                 } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 17))
-                        .foregroundColor(.secondary)
+                    HStack(spacing: 4) {
+                        Image(systemName: "sparkles")
+                        Text("AI")
+                    }
+                    .font(.system(size: 11.5, weight: .medium))
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .foregroundStyle(showsAI ? Color.white : Color.secondary)
+                    .background(showsAI ? Color.purple : Color.primary.opacity(0.06),
+                                in: RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
-                .help(L10n.tr("Settings..."))
-                .accessibilityLabel(L10n.tr("Settings..."))
+                .help(L10n.tr("AI Search"))
+                .accessibilityIdentifier("aiSearch")
                 if !viewModel.searchText.isEmpty {
                     Button {
                         viewModel.searchText = ""
                         // H-8: .onChange(of: searchText) will trigger onSearchTextChanged() automatically
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 18))
+                            .font(.system(size: 15))
                             .foregroundColor(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -101,15 +106,16 @@ struct ContentView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(.ultraThinMaterial)
-            .cornerRadius(10)
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(Color.blue, lineWidth: 2)
-            )
-            .padding(.horizontal, 8)
-            .padding(.top, 8)
+            .padding(.vertical, 10)
+            .background(showsAI ? Color.purple.opacity(0.06) : Color.clear)
+
+            if showsAI {
+                AIQueryBar(query: viewModel.searchText) { translated in
+                    viewModel.searchText = translated
+                    showsAI = false
+                    restoreSearchFocus()
+                }
+            }
 
             if !viewModel.isContentSearch {
                 QuickFilterBar(
@@ -120,8 +126,8 @@ struct ContentView: View {
                     inspectorVisible: inspectorIsVisible(for: resultAreaWidth),
                     toggleInspector: toggleInspector
                 )
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 7)
             }
 
             Divider()
@@ -223,7 +229,7 @@ struct ContentView: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(viewModel.contentResults) { item in
-                                ContentResultRow(item: item, hints: viewModel.highlightHints,
+                                ContentResultRow(item: item, keyword: viewModel.contentKeyword,
                                     onDelete: {
                                         viewModel.removeContentItem(id: item.id)
                                     })
@@ -237,6 +243,7 @@ struct ContentView: View {
                             }
                         }
                     }
+                    .padding(.vertical, 4)
                     .id(scrollViewID)
                     .accessibilityIdentifier("contentResultsList")
                 }
@@ -250,24 +257,10 @@ struct ContentView: View {
                 }
             } else {
                 if viewModel.showingRecent && !viewModel.displayItems.isEmpty {
-                    HStack {
-                        HStack(spacing: 4) {
-                            Image(systemName: "clock")
-                            Text(L10n.tr("Recent Files"))
-                                .font(.callout)
-                                .fontWeight(.medium)
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5)
-                                .fill(Color.orange)
-                        )
-                        Spacer()
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
+                    Label(L10n.tr("Recent Files"), systemImage: "clock")
+                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16).padding(.vertical, 7)
                 }
 
                 if !viewModel.displayItems.isEmpty {
@@ -281,7 +274,7 @@ struct ContentView: View {
                 ScrollViewReader { scrollProxy in
                     let selectedItems = viewModel.selectedItemsInDisplayOrder()
                     ScrollView {
-                        if settings.resultDisplayMode == .list {
+                        if settings.resultDisplayMode != .grid {
                         LazyVStack(spacing: 0) {
                             ForEach(viewModel.displayItems) { item in
                                 ResultRow(
@@ -357,6 +350,7 @@ struct ContentView: View {
                         }
                         }
                     }
+                    .padding(.vertical, 4)
                     .id(scrollViewID)
                     .accessibilityIdentifier("fileResultsList")
                     .animation(.easeInOut(duration: 0.25), value: viewModel.showingRecent)
@@ -403,6 +397,7 @@ struct ContentView: View {
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
+                .background(theme.resolvedBackgroundColor)
                 .onAppear { resultAreaWidth = proxy.size.width }
                 .onChange(of: proxy.size.width) { resultAreaWidth = proxy.size.width }
                 .animation(.easeInOut(duration: 0.18), value: inspectorIsVisible(for: proxy.size.width))
@@ -411,7 +406,8 @@ struct ContentView: View {
             Divider()
             SearchStatusBar(viewModel: viewModel, showingExport: $showingExport)
         }
-        .frame(minWidth: 760, minHeight: 400)
+        .frame(minWidth: 640, minHeight: 420)
+        .background(.ultraThinMaterial)
         .background(theme.resolvedBackgroundColor)
         .focusedSceneValue(\.exportSearchResults) {
             showingExport = true
@@ -516,283 +512,15 @@ struct ContentView: View {
             isSearchFieldFocused = true
             return
         }
+        if showsAI {
+            showsAI = false
+            return
+        }
         if !viewModel.searchText.isEmpty {
             viewModel.searchText = ""
             return
         }
         NSApp.hide(nil)
-    }
-}
-
-private struct SearchStatusBar: View {
-    @ObservedObject var viewModel: SearchViewModel
-    @Binding var showingExport: Bool
-    @ObservedObject private var service = SearchServiceModel.shared
-    @State private var showingAdvancedFilters = false
-
-    var body: some View {
-        let advancedFiltersDisabled = !service.scanComplete || viewModel.isContentSearch
-
-        HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                if service.startupFailed {
-                    Image(systemName: "exclamationmark.shield.fill")
-                        .foregroundColor(.red)
-                    Text(service.startupFailureReason.isEmpty
-                         ? L10n.tr("Search service unavailable")
-                         : service.startupFailureReason)
-                        .foregroundColor(.red)
-                        .fontWeight(.medium)
-                } else if service.isScanning {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(L10n.tr("Scanning... %d items scanned", Int(service.scannedCount)))
-                        .foregroundColor(.secondary)
-                } else if service.scanComplete {
-                    if service.isSyncing {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text(L10n.tr("Syncing..."))
-                            .foregroundColor(.orange)
-                    } else if service.isMonitoring {
-                        Circle()
-                            .fill(.green)
-                            .frame(width: 6, height: 6)
-                        Text(L10n.tr("Live"))
-                            .foregroundColor(.green)
-                            .fontWeight(.medium)
-                    }
-
-                    Text(L10n.tr("%d files indexed (memory %@)",
-                                 Int(service.totalRecords),
-                                 formattedIndexMemory(service.indexMemoryBytes)))
-                        .foregroundColor(.secondary)
-                        .accessibilityIdentifier("indexedCount")
-
-                    if service.isContentIndexing, let progress = service.contentIndexProgress {
-                        separator
-                        ProgressView()
-                            .controlSize(.small)
-                        Text(L10n.tr("Content indexing %d/%d", Int(progress.indexed), Int(progress.total)))
-                            .foregroundColor(.orange)
-                    }
-
-                    if viewModel.totalMatches > 0 {
-                        separator
-                        resultSummary
-                            .foregroundColor(.secondary)
-                            .accessibilityIdentifier("matchCount")
-                        separator
-                        Text(String(format: "%.1fms", viewModel.queryTimeMs))
-                            .foregroundColor(.secondary)
-                    }
-                }
-            }
-            .lineLimit(1)
-            .layoutPriority(1)
-
-            Spacer(minLength: 8)
-
-            HStack(spacing: 4) {
-                Button {
-                    showingExport.toggle()
-                } label: {
-                    Label(L10n.tr("Export"), systemImage: "square.and.arrow.down")
-                        .frame(height: 22)
-                }
-                .buttonStyle(.borderless)
-                .help(L10n.tr("Export Search Results"))
-                .disabled(viewModel.totalMatches == 0)
-                .popover(isPresented: $showingExport, arrowEdge: .bottom) {
-                    SearchResultExportPopover(viewModel: viewModel)
-                }
-
-                Divider()
-                    .frame(height: 16)
-                    .padding(.horizontal, 4)
-
-                Text(L10n.tr("Advanced Filters"))
-                    .foregroundColor(advancedFiltersDisabled
-                                     ? Color.secondary.opacity(0.5)
-                                     : Color.secondary)
-                    .lineLimit(1)
-
-                Button {
-                    showingAdvancedFilters.toggle()
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: viewModel.advancedFilters.activeFilterCount > 0
-                              ? "line.3.horizontal.decrease.circle.fill"
-                              : "line.3.horizontal.decrease.circle")
-                        if viewModel.advancedFilters.activeFilterCount > 0 {
-                            Text("\(viewModel.advancedFilters.activeFilterCount)")
-                                .font(.caption2.monospacedDigit())
-                        }
-                    }
-                    .foregroundColor(advancedFiltersDisabled
-                                     ? Color.secondary.opacity(0.5)
-                                     : (viewModel.advancedFilters.activeFilterCount > 0 ? .accentColor : .secondary))
-                    .frame(width: 36, height: 22)
-                }
-                .buttonStyle(.borderless)
-                .help(L10n.tr("File Size and Modified Date Filters"))
-                .accessibilityLabel(L10n.tr("File Size and Modified Date Filters"))
-                .accessibilityValue(Text(L10n.tr("%d active filters", viewModel.advancedFilters.activeFilterCount)))
-                .popover(isPresented: $showingAdvancedFilters, arrowEdge: .bottom) {
-                    AdvancedFilterPopover(viewModel: viewModel)
-                }
-            }
-            .disabled(advancedFiltersDisabled)
-            .fixedSize(horizontal: true, vertical: false)
-        }
-        .font(.callout)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
-        .frame(minHeight: 30)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .accessibilityIdentifier("statusBar")
-    }
-
-    @ViewBuilder
-    private var resultSummary: some View {
-        if viewModel.isContentSearch {
-            Text(viewModel.resultLimitReached
-                 ? L10n.tr("Result %d, total results limited to %d; add search terms.",
-                           viewModel.contentResults.count, viewModel.effectiveMaxResults)
-                 : L10n.tr("Showing %d of %d results",
-                           viewModel.contentResults.count, viewModel.totalMatches))
-        } else {
-            Text(viewModel.resultLimitReached
-                 ? L10n.tr("Result %d, total results limited to %d; add search terms.",
-                           viewModel.displayItems.count, viewModel.effectiveMaxResults)
-                 : L10n.tr("Showing %d of %d results", viewModel.displayItems.count, viewModel.totalMatches))
-        }
-    }
-
-    private var separator: some View {
-        Text("·").foregroundColor(.secondary)
-    }
-
-    private func formattedIndexMemory(_ bytes: UInt64) -> String {
-        L10n.formatByteCount(bytes, style: .memory)
-    }
-}
-
-private struct AdvancedFilterPopover: View {
-    @ObservedObject var viewModel: SearchViewModel
-    @ObservedObject private var settings = AppSettings.shared
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.tr("Advanced Filters"))
-                .font(.headline)
-
-            filterPicker(
-                title: L10n.tr("File Size"),
-                selection: $viewModel.advancedFilters.fileSize,
-                options: AdvancedFileSizeFilter.allCases
-            )
-
-            if viewModel.advancedFilters.fileSize == .custom {
-                HStack(spacing: 8) {
-                    Text(L10n.tr("From"))
-                    TextField("", value: $viewModel.advancedFilters.customMinimumSizeMB, format: .number)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 64)
-                    Text("MB")
-                        .foregroundColor(.secondary)
-                    Text(L10n.tr("To"))
-                    TextField("", value: $viewModel.advancedFilters.customMaximumSizeMB, format: .number)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 64)
-                    Text("MB")
-                        .foregroundColor(.secondary)
-                }
-            }
-
-            Divider()
-
-            filterPicker(
-                title: L10n.tr("Modified Date"),
-                selection: $viewModel.advancedFilters.modifiedDate,
-                options: AdvancedModifiedDateFilter.allCases
-            )
-
-            if viewModel.advancedFilters.modifiedDate == .custom {
-                VStack(alignment: .leading, spacing: 8) {
-                    DatePicker(L10n.tr("From"),
-                               selection: $viewModel.advancedFilters.customModifiedFrom,
-                               displayedComponents: .date)
-                        .environment(\.locale, L10n.formattingLocale)
-                    DatePicker(L10n.tr("To"),
-                               selection: $viewModel.advancedFilters.customModifiedTo,
-                               displayedComponents: .date)
-                        .environment(\.locale, L10n.formattingLocale)
-                }
-            }
-
-            Divider()
-
-            HStack {
-                Spacer()
-                Button(L10n.tr("Clear Filters")) {
-                    viewModel.clearAdvancedFilters()
-                }
-                .disabled(viewModel.advancedFilters.activeFilterCount == 0)
-            }
-        }
-        .padding(14)
-        .frame(width: 320)
-    }
-
-    private func filterPicker<Option: Hashable & Identifiable>(
-        title: String,
-        selection: Binding<Option>,
-        options: [Option]
-    ) -> some View where Option.ID == String {
-        HStack {
-            Text(title)
-            Spacer()
-            Picker("", selection: selection) {
-                ForEach(options) { option in
-                    Text(optionTitle(option)).tag(option)
-                }
-            }
-            .id(settings.language)
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .frame(width: 160)
-        }
-    }
-
-    private func optionTitle<Option>(_ option: Option) -> String {
-        if let size = option as? AdvancedFileSizeFilter { return size.title }
-        if let date = option as? AdvancedModifiedDateFilter { return date.title }
-        return ""
-    }
-}
-
-private extension AdvancedFileSizeFilter {
-    var title: String {
-        switch self {
-        case .any: return L10n.tr("Any Size")
-        case .underOneMB: return L10n.tr("Under 1 MB")
-        case .oneToHundredMB: return L10n.tr("1–100 MB")
-        case .overHundredMB: return L10n.tr("Over 100 MB")
-        case .custom: return L10n.tr("Custom...")
-        }
-    }
-}
-
-private extension AdvancedModifiedDateFilter {
-    var title: String {
-        switch self {
-        case .any: return L10n.tr("Any Date")
-        case .today: return L10n.tr("Today")
-        case .lastSevenDays: return L10n.tr("Last 7 Days")
-        case .lastThirtyDays: return L10n.tr("Last 30 Days")
-        case .custom: return L10n.tr("Custom...")
-        }
     }
 }
 
@@ -821,57 +549,6 @@ private struct WindowReader: NSViewRepresentable {
             if let window = nsView.window, context.coordinator.lastWindow !== window {
                 context.coordinator.lastWindow = window
                 onWindowChange(window)
-            }
-        }
-    }
-}
-
-private struct ResultDisplayModeSwitcher: View {
-    @ObservedObject private var settings = AppSettings.shared
-
-    var body: some View {
-        Picker(L10n.tr("Display Mode"), selection: $settings.resultDisplayMode) {
-            Image(systemName: "list.bullet").tag(ResultDisplayMode.list)
-            Image(systemName: "square.grid.2x2").tag(ResultDisplayMode.grid)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .help(L10n.tr("Display Mode"))
-        .accessibilityIdentifier("resultDisplayModeSwitcher")
-    }
-}
-
-private struct ResultDisplayControls: View {
-    let isDisabled: Bool
-    var showsSlider = true
-    @ObservedObject private var settings = AppSettings.shared
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ResultDisplayModeSwitcher()
-                .disabled(isDisabled)
-
-            if showsSlider {
-                Divider()
-                    .frame(height: 18)
-                Image(systemName: "square.grid.3x3")
-                    .foregroundColor(.secondary)
-                    .accessibilityHidden(true)
-                Slider(
-                    value: settings.gridIconSizeLevelBinding,
-                    in: 0...Double(AppSettings.gridIconSizes.count - 1),
-                    step: 1
-                )
-                    .controlSize(.small)
-                    .frame(width: 80)
-                    .help(L10n.tr("Thumbnail Size"))
-                    .accessibilityLabel(L10n.tr("Thumbnail Size"))
-                    .accessibilityValue(Text("\(Int(settings.gridIconSize)) pt"))
-                    .accessibilityIdentifier("gridIconSizeSlider")
-                    .disabled(isDisabled || settings.resultDisplayMode != .grid)
-                Image(systemName: "square.grid.2x2")
-                    .foregroundColor(.secondary)
-                    .accessibilityHidden(true)
             }
         }
     }
@@ -1007,175 +684,6 @@ private struct ResultHeaderView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-}
-
-private struct QuickFilterBar: View {
-    @ObservedObject private var settings = AppSettings.shared
-    @Binding var quickFilter: QuickFilter
-    @Binding var pathFilter: String
-    @Binding var showPathFilter: Bool
-    let displayControlsDisabled: Bool
-    let inspectorVisible: Bool
-    let toggleInspector: () -> Void
-
-    private var pathFilterActive: Bool { showPathFilter || !pathFilter.isEmpty }
-
-    var body: some View {
-        GeometryReader { proxy in
-            // Segment titles stay at their natural width. The old 280 pt cap was
-            // narrower than the English and Chinese labels, so the segments overlapped.
-            let width = proxy.size.width
-            let base: CGFloat = 560
-            let sliderExtra: CGFloat = 160
-            let quickLabelExtra: CGFloat = 86
-            let pathExtra: CGFloat = 150
-            let displayLabelExtra: CGFloat = 72
-            let showPathField = pathFilterActive || width >= base + sliderExtra + quickLabelExtra + pathExtra + displayLabelExtra
-            let pathCost = showPathField ? pathExtra : 0
-            let showSlider = width >= base + pathCost + sliderExtra
-            let sliderCost = showSlider ? sliderExtra : 0
-            let showQuickLabel = width >= base + pathCost + sliderCost + quickLabelExtra
-            let showDisplayLabel = width >= base + pathCost + sliderCost + (showQuickLabel ? quickLabelExtra : 0) + displayLabelExtra
-
-            filterBar(
-                showsQuickLabel: showQuickLabel,
-                showsPathField: showPathField,
-                showsDisplayLabel: showDisplayLabel,
-                showsSlider: showSlider
-            )
-            .frame(width: width, height: proxy.size.height, alignment: .center)
-        }
-        .frame(height: 32)
-    }
-
-    private func filterBar(showsQuickLabel: Bool, showsPathField: Bool, showsDisplayLabel: Bool, showsSlider: Bool) -> some View {
-        HStack(spacing: 8) {
-            if showsQuickLabel {
-                Text(L10n.tr("Quick filter"))
-                    .font(.callout)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-
-            Picker("", selection: $quickFilter) {
-                ForEach(QuickFilter.allCases) { filter in
-                    Text(filter.title).tag(filter)
-                }
-            }
-            .id(settings.language)
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            .fixedSize(horizontal: true, vertical: false)
-            .help(L10n.tr("Quick filters"))
-
-            Button {
-                showPathFilter.toggle()
-            } label: {
-                Image(systemName: showsPathField ? "folder.fill" : "folder")
-                    .font(.system(size: 14, weight: .medium))
-            }
-            .buttonStyle(.borderless)
-            .fixedSize()
-            .help(L10n.tr("Path filter"))
-
-            if showsPathField {
-                HStack(spacing: 6) {
-                    Image(systemName: "line.3.horizontal.decrease.circle")
-                        .foregroundColor(.secondary)
-                    TextField(L10n.tr("Filter by path..."), text: $pathFilter)
-                        .textFieldStyle(.plain)
-                    Menu {
-                        Button {
-                            choosePathFilterFolder()
-                        } label: {
-                            Label(L10n.tr("Choose Folder..."), systemImage: "folder.badge.plus")
-                        }
-                        if !settings.recentPathFilters.isEmpty {
-                            Divider()
-                            ForEach(settings.recentPathFilters, id: \.self) { path in
-                                Menu(path) {
-                                    Button(L10n.tr("Use This Folder")) {
-                                        pathFilter = path
-                                        settings.recordRecentPathFilter(path)
-                                    }
-                                    Button(L10n.tr("Remove from Recent"), role: .destructive) {
-                                        settings.removeRecentPathFilter(path)
-                                    }
-                                }
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "folder.badge.plus")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .help(L10n.tr("Choose a folder or use a recent folder"))
-                    if !pathFilter.isEmpty {
-                        Button {
-                            pathFilter = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundColor(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .font(.callout)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color(nsColor: .controlBackgroundColor))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(Color(nsColor: .separatorColor).opacity(0.7))
-                )
-                .frame(minWidth: 120, idealWidth: 220, maxWidth: 300)
-            }
-
-            Spacer(minLength: 8)
-
-            if showsDisplayLabel {
-                Text(L10n.tr("Display Style"))
-                    .font(.callout)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-
-            ResultDisplayControls(isDisabled: displayControlsDisabled, showsSlider: showsSlider)
-                .fixedSize(horizontal: true, vertical: false)
-
-            Divider()
-                .frame(height: 18)
-                .padding(.horizontal, 3)
-
-            Button(action: toggleInspector) {
-                Image(systemName: "sidebar.right")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(inspectorVisible ? .accentColor : .secondary)
-                    .frame(width: 24, height: 24)
-            }
-            .buttonStyle(.borderless)
-            .fixedSize()
-            .help(L10n.tr(inspectorVisible ? "Hide Information Panel" : "Show Information Panel"))
-            .accessibilityLabel(L10n.tr(inspectorVisible ? "Hide Information Panel" : "Show Information Panel"))
-        }
-    }
-
-    private func choosePathFilterFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = L10n.tr("Use This Folder")
-        guard panel.runModal() == .OK, let path = panel.url?.standardizedFileURL.path else { return }
-        pathFilter = path
-        settings.recordRecentPathFilter(path)
     }
 }
 

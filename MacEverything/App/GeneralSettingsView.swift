@@ -3,9 +3,8 @@ import ServiceManagement
 import AppKit
 
 struct GeneralSettingsView: View {
-    private enum SettingsTab: String {
-        case indexScope, exclusions, content, indexFiles, search, appearance, general
-    }
+    @ObservedObject var navigation: SettingsNavigation
+    @State private var indexPage = 0
 
     private enum ColorEditorMode: String, CaseIterable, Identifiable {
         case light
@@ -49,87 +48,61 @@ struct GeneralSettingsView: View {
     @State private var showHttpToken = false
     @State private var httpTokenMessage = ""
     @State private var httpTokenMessageIsError = false
-    @State private var selectedTab: SettingsTab = .indexScope
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    indexingSection
+        VStack(spacing: 0) {
+            SettingsTabBar(navigation: navigation)
+            Divider()
+            switch navigation.tab {
+            case .shortcuts:
+                ShortcutSettingsView()
+            case .ai:
+                AISettingsView()
+            default:
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        switch navigation.tab {
+                        case .general:
+                            startupSection
+                            serviceSection
+                            cliSection
+                            mcpSection
+                            maintenanceSection
+                        case .index:
+                            Picker(L10n.tr("Indexes"), selection: $indexPage) {
+                                Text(L10n.tr("Index Scope")).tag(0)
+                                Text(L10n.tr("Exclusions")).tag(1)
+                                Text(L10n.tr("Index File Info")).tag(2)
+                            }
+                            .labelsHidden().pickerStyle(.segmented)
+                            switch indexPage {
+                            case 0: indexingSection
+                            case 1: exclusionsSection
+                            default: indexFilesSection
+                            }
+                        case .content:
+                            contentSection
+                            SettingsSection(title: L10n.tr("File Extensions")) {
+                                ContentSettingsView()
+                                    .disabled(!settings.contentIndexingEnabled)
+                            }
+                        case .search:
+                            searchSection
+                            historySection
+                        case .appearance:
+                            appearanceSection
+                        case .shortcuts, .ai:
+                            EmptyView()
+                        }
+                    }
+                    .padding(18)
+                    .frame(maxWidth: 920)
                 }
-                .padding()
+                .id(navigation.tab)
+                .defaultScrollAnchor(.top)
             }
-            .tabItem { Text(L10n.tr("Index Scope")) }
-            .tag(SettingsTab.indexScope)
-            .id("indexScope-\(settings.language.rawValue)")
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    exclusionsSection
-                }
-                .padding()
-            }
-            .tabItem { Text(L10n.tr("Exclusions")) }
-            .tag(SettingsTab.exclusions)
-            .id("exclusions-\(settings.language.rawValue)")
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    contentSection
-                }
-                .padding()
-            }
-            .tabItem { Text(L10n.tr("Search Text Content")) }
-            .tag(SettingsTab.content)
-            .id("content-\(settings.language.rawValue)")
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    indexFilesSection
-                }
-                .padding()
-            }
-            .tabItem { Text(L10n.tr("Index File Info")) }
-            .tag(SettingsTab.indexFiles)
-            .id("indexFiles-\(settings.language.rawValue)")
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    searchSection
-                    historySection
-                }
-                .padding()
-            }
-            .tabItem { Text(L10n.tr("Search & Results")) }
-            .tag(SettingsTab.search)
-            .id("search-\(settings.language.rawValue)")
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    appearanceSection
-                }
-                .padding()
-            }
-            .tabItem { Text(L10n.tr("Appearance")) }
-            .tag(SettingsTab.appearance)
-            .id("appearance-\(settings.language.rawValue)")
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    startupSection
-                    shortcutSection
-                    serviceSection
-                    cliSection
-                    mcpSection
-                    maintenanceSection
-                }
-                .padding()
-            }
-            .tabItem { Text(L10n.tr("General")) }
-            .tag(SettingsTab.general)
-            .id("general-\(settings.language.rawValue)")
         }
-        .frame(width: 720, height: 660)
+        .frame(minWidth: 700, idealWidth: 780, minHeight: 460, idealHeight: 610)
         .alert(L10n.tr("Reset Index Defaults?"), isPresented: $showingResetIndexDefaultsConfirmation) {
             Button(L10n.tr("Reset"), role: .destructive) {
                 settings.resetIndexDefaults()
@@ -305,9 +278,6 @@ struct GeneralSettingsView: View {
                 }
             }
 
-            Text(L10n.tr("Extension filters are managed in Content Settings."))
-                .font(.caption)
-                .foregroundColor(.secondary)
         }
         .onChange(of: settings.contentIndexingEnabled) {
             SearchServiceModel.shared.applyRuntimeConfiguration()
@@ -366,7 +336,7 @@ struct GeneralSettingsView: View {
                 }
                 Spacer()
                 Button(L10n.tr("Content Settings...")) {
-                    ContentSettingsWindowController.shared.showWindow()
+                    navigation.tab = .content
                 }
             }
         }
@@ -544,6 +514,14 @@ struct GeneralSettingsView: View {
 
             Picker(L10n.tr("Theme"), selection: $settings.appearanceMode) {
                 ForEach(AppearanceMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .id(settings.language)
+            .pickerStyle(.segmented)
+
+            Picker(L10n.tr("Display Mode"), selection: $settings.resultDisplayMode) {
+                ForEach(ResultDisplayMode.allCases) { mode in
                     Text(mode.title).tag(mode)
                 }
             }
@@ -755,20 +733,6 @@ struct GeneralSettingsView: View {
             Text(L10n.tr("Dock visibility changes may require restarting MacEverything to fully take effect."))
                 .font(.caption)
                 .foregroundColor(.secondary)
-        }
-    }
-
-    private var shortcutSection: some View {
-        SettingsSection(title: L10n.tr("Shortcuts")) {
-            HStack {
-                Text(L10n.tr("Configure the global shortcut used to show or hide MacEverything."))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Spacer()
-                Button(L10n.tr("Shortcut Settings...")) {
-                    ShortcutSettingsWindowController.shared.showWindow()
-                }
-            }
         }
     }
 
@@ -997,11 +961,13 @@ private struct SettingsSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.headline)
+            Text(title).font(.headline)
             content
         }
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background.opacity(0.65), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary, lineWidth: 0.5))
     }
 }
 

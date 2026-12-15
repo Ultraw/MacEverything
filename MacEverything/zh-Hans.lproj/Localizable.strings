@@ -518,3 +518,16 @@
 "Processing files…" = "正在处理文件…";
 
 "Some file operations could not be completed" = "部分文件操作未能完成";
+"Two Lines" = "双行";
+"AI Search" = "AI 搜索";
+"Remove .%@" = "移除 .%@";
+"Apply and Rebuild" = "应用并重建索引";
+"Enable Apple Intelligence in System Settings to use AI search." = "请在系统设置中启用 Apple 智能以使用 AI 搜索。";
+"The on-device model is not ready. Try again later." = "本机模型尚未就绪，请稍后再试。";
+"Apple Intelligence is unavailable on this Mac." = "这台 Mac 暂时无法使用 Apple 智能。";
+"AI search requires macOS 26 and Apple Intelligence." = "AI 搜索需要 macOS 26 和 Apple 智能。";
+"Describe the files to find." = "输入你想查找的文件描述。";
+"Could not translate this query. Try different wording." = "无法生成搜索条件，请换一种描述。";
+"Ready" = "已就绪";
+"Check" = "检查";
+"The on-device model suggests filters as you type. Choose Apply to replace the search text." = "输入描述后，本机模型会建议搜索条件。点按“应用”可替换搜索框中的文字。";

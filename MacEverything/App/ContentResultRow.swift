@@ -3,7 +3,7 @@ import AppKit
 
 struct ContentResultRow: View {
     let item: ContentFileItem
-    let hints: [HighlightHint]
+    let keyword: String
     var onDelete: (() -> Void)?
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var iconCache = FileIconCache.shared
@@ -11,12 +11,13 @@ struct ContentResultRow: View {
     @State private var isHovered = false
 
     var body: some View {
-        let rowHeight = ResultRowMetrics.effectiveHeight(
-            configuredHeight: settings.resultRowHeight,
-            fontLineHeight: theme.bodyNSFont.ascender - theme.bodyNSFont.descender + theme.bodyNSFont.leading
+        let measure = settings.showContentSnippets ? ResultRowMetrics.stackedHeight : ResultRowMetrics.effectiveHeight
+        let rowHeight = measure(
+            settings.resultRowHeight,
+            theme.bodyNSFont.ascender - theme.bodyNSFont.descender + theme.bodyNSFont.leading
         )
-        let iconSize = min(rowHeight - 8, 32)
-        HStack(spacing: 8) {
+        let iconSize = min(rowHeight - 8, 22)
+        HStack(spacing: 10) {
             fileIcon(for: item.filePath)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
@@ -33,7 +34,7 @@ struct ContentResultRow: View {
 
                     if settings.showPath {
                         Text(directoryPath(item.filePath))
-                            .font(theme.bodyFont)
+                            .font(.caption)
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -41,8 +42,10 @@ struct ContentResultRow: View {
                     }
                 }
 
-                if settings.showContentSnippets && rowHeight >= 40 {
-                    highlightMatches(in: item.snippet, hints: hints, font: .caption, color: .secondary)
+                if settings.showContentSnippets {
+                    buildHighlightedText(text: item.snippet,
+                                         ranges: contentSnippetRanges(in: item.snippet, keyword: keyword),
+                                         font: .caption, color: .secondary, highlightColor: .accentColor)
                         .lineLimit(rowHeight < 60 ? 1 : 2)
                 }
             }
@@ -53,8 +56,8 @@ struct ContentResultRow: View {
         .clipped()
         .padding(.horizontal, 6)
         .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isHovered ? Color.accentColor.opacity(0.12) : Color.clear)
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(isHovered ? Color.primary.opacity(0.055) : Color.clear)
         )
         .contentShape(Rectangle())
         .onHover { hovering in

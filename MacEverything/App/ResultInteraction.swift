@@ -95,6 +95,11 @@ struct AdvancedFilterState: Equatable {
 }
 
 enum ResultRowMetrics {
+    static func stackedHeight(configuredHeight: CGFloat, fontLineHeight: CGFloat) -> CGFloat {
+        // Main line, caption, interline gap and vertical insets.
+        max(42, configuredHeight, ceil(fontLineHeight) + 14 + 2 + 10)
+    }
+
     static func effectiveHeight(configuredHeight: CGFloat, fontLineHeight: CGFloat) -> CGFloat {
         max(configuredHeight, ceil(fontLineHeight) + 4)
     }

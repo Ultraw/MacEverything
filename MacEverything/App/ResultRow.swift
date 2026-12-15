@@ -126,25 +126,114 @@ struct ResultRow: View {
     @State private var showRenameError = false
 
     var body: some View {
-        let rowHeight = ResultRowMetrics.effectiveHeight(
-            configuredHeight: settings.resultRowHeight,
-            fontLineHeight: theme.bodyNSFont.ascender - theme.bodyNSFont.descender + theme.bodyNSFont.leading
+        let measure = settings.resultDisplayMode == .stacked ? ResultRowMetrics.stackedHeight : ResultRowMetrics.effectiveHeight
+        let rowHeight = measure(
+            settings.resultRowHeight,
+            theme.bodyNSFont.ascender - theme.bodyNSFont.descender + theme.bodyNSFont.leading
         )
-        GeometryReader { proxy in
-            rowContent(rowHeight: rowHeight, widths: columnLayout.resolvedWidths(
-                showName: settings.showName,
-                showPath: settings.showPath,
-                showExtension: settings.showExtension,
-                showSize: settings.showSize,
-                showCreated: settings.showCreatedDate,
-                showModified: settings.showModifiedDate,
-                showTime: settings.showDateTime,
-                availableWidth: layoutWidth > 0 ? layoutWidth : proxy.size.width
-            ))
+        Group {
+            if settings.resultDisplayMode == .stacked {
+                stackedRow(height: rowHeight)
+            } else {
+                GeometryReader { proxy in
+                    rowContent(rowHeight: rowHeight, widths: columnLayout.resolvedWidths(
+                        showName: settings.showName,
+                        showPath: settings.showPath,
+                        showExtension: settings.showExtension,
+                        showSize: settings.showSize,
+                        showCreated: settings.showCreatedDate,
+                        showModified: settings.showModifiedDate,
+                        showTime: settings.showDateTime,
+                        availableWidth: layoutWidth > 0 ? layoutWidth : proxy.size.width
+                    ))
+                }
+            }
         }
         .frame(height: rowHeight)
         .clipped()
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(rowBackground)
+        )
+        .contentShape(Rectangle())
         .accessibilityIdentifier("resultRow")
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .contextMenu {
+            FileItemContextMenu(
+                item: item,
+                actionItems: contextActionItems,
+                onRename: startRename,
+                onDeleteItems: onDeleteItems
+            )
+        }
+        .background(
+            ResultClickMonitor(enabled: !isActivelyRenaming,
+                               dragURLs: contextActionItems.map { URL(fileURLWithPath: $0.fullPath) },
+                               preservesMultipleSelection: isSelected && selectedItems.count > 1) { clickCount, modifiers in
+                handleClick(clickCount: clickCount, modifiers: modifiers)
+            }
+        )
+        .onChange(of: requestedRename) {
+            if requestedRename {
+                startRename()
+            }
+        }
+        .alert(L10n.tr("Rename Failed"), isPresented: $showRenameError) {
+            Button("OK") {}
+        } message: {
+            Text(renameError ?? "")
+        }
+    }
+
+    private func stackedRow(height: CGFloat) -> some View {
+        let pathFirst = settings.sortField == .path && !isActivelyRenaming
+        let primaryFont = theme.bodyFont.weight(.medium)
+        let highlighted = highlightCrossMatches(
+            path: item.path, name: item.name, hints: hints,
+            nameFont: pathFirst ? .caption : primaryFont,
+            nameColor: pathFirst ? .secondary : theme.resolvedTextColor,
+            pathFont: pathFirst ? primaryFont : .caption,
+            pathColor: pathFirst ? theme.resolvedTextColor : .secondary)
+        return HStack(spacing: 10) {
+            fileVisual(for: item, pixelSize: 22)
+                .resizable().scaledToFit().frame(width: 22, height: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                let path = highlighted.pathText.lineLimit(1).truncationMode(.middle).help(item.path)
+                if pathFirst { path }
+                if isActivelyRenaming {
+                    RenameTextField(text: $editingName, onCommit: commitRename, onCancel: cancelRename)
+                } else {
+                    highlighted.nameText.lineLimit(1).truncationMode(.middle).help(item.name)
+                }
+                if !pathFirst { path }
+            }
+            Spacer(minLength: 8)
+            if let detail = sortDetail {
+                Text(detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+    }
+
+    private var sortDetail: String? {
+        let modified = item.modTime > 0 ? columnDate(Date(timeIntervalSince1970: TimeInterval(item.modTime))) : nil
+        let size = item.isRegularFile ? formatSize(item.size) : nil
+        switch settings.sortField {
+        case .created:
+            return (try? URL(fileURLWithPath: item.fullPath).resourceValues(forKeys: [.creationDateKey]).creationDate)
+                .map(columnDate) ?? "—"
+        case .modified: return modified
+        case .size: return size
+        case .ext: return item.fileExtension
+        case .name, .path: return nil
+        case .relevance:
+            return [settings.showSize ? size : nil, settings.showModifiedDate ? modified : nil]
+                .compactMap { $0 }.joined(separator: " · ")
+        }
     }
 
     private func rowContent(rowHeight: CGFloat, widths: ResolvedResultColumnWidths) -> some View {
@@ -175,7 +264,7 @@ struct ResultRow: View {
 
             if settings.showPath {
                 highlighted.pathText
-                    .lineLimit(1)
+                    .lineLimit(1).truncationMode(.middle)
                     .help(item.path)
                     .frame(width: widths.path, alignment: .leading)
             }
@@ -211,39 +300,6 @@ struct ResultRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, max(2, (rowHeight - iconSize) / 2))
         .padding(.horizontal, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(rowBackground)
-        )
-        .contentShape(Rectangle())
-        .onHover { hovering in
-            isHovered = hovering
-        }
-        .contextMenu {
-            FileItemContextMenu(
-                item: item,
-                actionItems: contextActionItems,
-                onRename: startRename,
-                onDeleteItems: onDeleteItems
-            )
-        }
-        .background(
-            ResultClickMonitor(enabled: !isActivelyRenaming,
-                               dragURLs: contextActionItems.map { URL(fileURLWithPath: $0.fullPath) },
-                               preservesMultipleSelection: isSelected && selectedItems.count > 1) { clickCount, modifiers in
-                handleClick(clickCount: clickCount, modifiers: modifiers)
-            }
-        )
-        .onChange(of: requestedRename) {
-            if requestedRename {
-                startRename()
-            }
-        }
-        .alert(L10n.tr("Rename Failed"), isPresented: $showRenameError) {
-            Button("OK") {}
-        } message: {
-            Text(renameError ?? "")
-        }
     }
 
     private func fileVisual(for item: FileItem, pixelSize: CGFloat) -> Image {
@@ -259,9 +315,9 @@ struct ResultRow: View {
 
     private var rowBackground: Color {
         if isSelected {
-            return Color.accentColor.opacity(0.24)
+            return Color.accentColor.opacity(0.18)
         }
-        return isHovered ? Color.accentColor.opacity(0.12) : Color.clear
+        return isHovered ? Color.primary.opacity(0.055) : Color.clear
     }
 
     private var contextActionItems: [FileItem] {
@@ -363,7 +419,7 @@ final class ResultColumnLayout: ObservableObject {
     static let modifiedWidthRange: ClosedRange<CGFloat> = 90...240
 
     @Published var nameWidth: CGFloat = 260
-    @Published var pathWidth: CGFloat = 400
+    @Published var pathWidth: CGFloat?
     @Published var extWidth: CGFloat = 40
     @Published var sizeWidth: CGFloat = 60
     @Published var createdWidth: CGFloat = 90
@@ -379,7 +435,7 @@ final class ResultColumnLayout: ObservableObject {
         let fixed = (showExtension ? extWidth : 0) + (showSize ? sizeWidth : 0)
             + (showCreated ? created : 0) + (showModified ? modified : 0)
         let remaining = max(0, availableWidth - 12 - space - fixed)
-        let resolvedPath = showPath ? (showName ? min(pathWidth, max(0, remaining - 80)) : remaining) : 0
+        let resolvedPath = showPath ? (showName ? min(pathWidth ?? remaining * 0.50, max(0, remaining - 80)) : remaining) : 0
         let resolvedName = showName ? max(0, remaining - resolvedPath) : 0
         return ResolvedResultColumnWidths(name: resolvedName, path: resolvedPath,
                                           ext: extWidth, size: sizeWidth, created: created, modified: modified)

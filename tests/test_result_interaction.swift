@@ -52,6 +52,13 @@ private func expect(_ actual: CGFloat, _ expected: CGFloat, _ message: String) {
 @main
 struct ResultInteractionTests {
     static func main() {
+        expect(ResultRowMetrics.stackedHeight(configuredHeight: 24, fontLineHeight: 16),
+               42, "two-line results must leave room for the path")
+        expect(ResultRowMetrics.stackedHeight(configuredHeight: 60, fontLineHeight: 16),
+               60, "preserve large user-selected row heights")
+        expect(ResultRowMetrics.stackedHeight(configuredHeight: 32, fontLineHeight: 29.2),
+               56, "large fonts must not clip the second line")
+
         expect(ResultReturnResolver.action(modifiers: []), .open,
                "plain Return keeps the default open action")
         expect(ResultReturnResolver.action(modifiers: [.command]), .reveal,

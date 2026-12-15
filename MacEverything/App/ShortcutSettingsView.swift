@@ -9,76 +9,90 @@ struct ShortcutSettingsView: View {
     @State private var keyCode: UInt32 = UInt32(kVK_Space)
 
     var body: some View {
-        VStack(spacing: 20) {
-            Text(L10n.tr("Global Hotkey Settings"))
-                .font(.title2)
-                .fontWeight(.semibold)
-
-            Text(L10n.tr("Click the button below and press your desired key combination to set the global hotkey for showing/hiding MacEverything."))
-                .font(.body)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 360)
-
-            VStack(spacing: 12) {
-                Text(L10n.tr("Current Shortcut"))
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                Button(action: {
-                    isRecording.toggle()
-                }) {
-                    Text(isRecording ? L10n.tr("Press a key combination...") : currentShortcut)
-                        .font(.title3)
-                        .fontWeight(.medium)
-                        .foregroundColor(isRecording ? .accentColor : .primary)
-                        .frame(minWidth: 200, minHeight: 40)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(isRecording ? Color.accentColor : Color.gray.opacity(0.4), lineWidth: isRecording ? 2 : 1)
+        Form {
+            Section {
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        Button {
+                            isRecording.toggle()
+                        } label: {
+                            Text(isRecording ? L10n.tr("Press a key combination...") : currentShortcut)
+                                .font(.system(.callout, design: .rounded).weight(.medium))
+                                .foregroundStyle(isRecording ? Color.accentColor : Color.primary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(Color(nsColor: .controlBackgroundColor))
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(Color.primary.opacity(0.06))
                                 )
-                        )
-                }
-                .buttonStyle(.plain)
-            }
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .strokeBorder(isRecording ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: isRecording ? 1.5 : 0.5)
+                                )
+                        }
+                        .buttonStyle(.plain)
 
-            if isRecording {
-                ShortcutRecorderView(
-                    onKeyCombo: { newKeyCode, newModifiers in
-                        keyCode = newKeyCode
-                        modifiers = newModifiers
-                        currentShortcut = describeShortcut(keyCode: newKeyCode, modifiers: newModifiers)
-                        isRecording = false
-                        saveAndApply()
-                    },
-                    onCancel: {
-                        isRecording = false
+                        Button(L10n.tr("Reset")) {
+                            isRecording = false
+                            keyCode = UInt32(kVK_Space)
+                            modifiers = UInt32(optionKey)
+                            currentShortcut = describeShortcut(keyCode: keyCode, modifiers: modifiers)
+                            saveAndApply()
+                        }
+                        .controlSize(.small)
                     }
-                )
-                .frame(width: 0, height: 0)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.tr("Global Hotkey Settings"))
+                        Text(L10n.tr("Configure the global shortcut used to show or hide MacEverything."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if isRecording {
+                    ShortcutRecorderView(
+                        onKeyCombo: { newKeyCode, newModifiers in
+                            keyCode = newKeyCode
+                            modifiers = newModifiers
+                            currentShortcut = describeShortcut(keyCode: newKeyCode, modifiers: newModifiers)
+                            isRecording = false
+                            saveAndApply()
+                        },
+                        onCancel: {
+                            isRecording = false
+                        }
+                    )
+                    .frame(width: 0, height: 0)
+                }
+            } header: {
+                Text(L10n.tr("Shortcuts"))
             }
 
-            HStack(spacing: 16) {
-                Button(L10n.tr("Reset to Default")) {
-                    keyCode = UInt32(kVK_Space)
-                    modifiers = UInt32(optionKey)
-                    currentShortcut = describeShortcut(keyCode: keyCode, modifiers: modifiers)
-                    saveAndApply()
-                }
-
-                Button(L10n.tr("Close")) {
-                    NSApp.keyWindow?.close()
-                }
-                .keyboardShortcut(.cancelAction)
+            Section(L10n.tr("Search")) {
+                shortcut("New Search Tab", "⌘ N")
+                shortcut("New Search Window", "⇧ ⌘ N")
+                shortcut("Use Regular Expression (Advanced)", "⌘ R")
+                shortcut("Case Sensitive", "⇧ ⌘ C")
+                shortcut("Whole Word", "⇧ ⌘ W")
+                shortcut("Match Filename", "⇧ ⌘ F")
+                shortcut("Rebuild Index", "⇧ ⌘ R")
+            }
+            Section(L10n.tr("Sort Results By")) {
+                shortcut("Name", "⌘ 1")
+                shortcut("Path", "⌘ 2")
+                shortcut("Date Created", "⌘ 3")
+                shortcut("Modified Date", "⌘ 4")
+                shortcut("Size", "⌘ 5")
             }
         }
-        .padding(30)
-        .frame(width: 440, height: 280)
-        .onAppear {
-            loadSaved()
+        .formStyle(.grouped)
+        .onAppear { loadSaved() }
+    }
+
+    private func shortcut(_ key: String, _ keys: String) -> some View {
+        LabeledContent(L10n.tr(key)) {
+            Text(keys).font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary)
         }
     }
 

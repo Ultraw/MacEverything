@@ -83,9 +83,9 @@ struct ResultGridCell: View {
 
     private var rowBackground: Color {
         if isSelected {
-            return Color.accentColor.opacity(0.20)
+            return Color.accentColor.opacity(0.18)
         }
-        return isHovered ? Color.accentColor.opacity(0.10) : Color.clear
+        return isHovered ? Color.primary.opacity(0.055) : Color.clear
     }
 
     private var contextActionItems: [FileItem] {

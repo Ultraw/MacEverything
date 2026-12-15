@@ -21,8 +21,8 @@ struct MacEverythingApp: App {
             ContentView()
                 .environmentObject(ThemeManager.shared)
         }
-        .windowStyle(.titleBar)
-        .defaultSize(width: 800, height: 600)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 780, height: 540)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button(L10n.tr("New Search Tab")) {
@@ -108,14 +108,10 @@ struct MacEverythingApp: App {
                 }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
 
-                Button(L10n.tr("Shortcut Settings...")) {
-                    ShortcutSettingsWindowController.shared.showWindow()
-                }
-                .keyboardShortcut(",", modifiers: [.command])
-
                 Button(L10n.tr("Settings...")) {
                     GeneralSettingsWindowController.shared.showWindow()
                 }
+                .keyboardShortcut(",", modifiers: [.command])
 
                 Divider()
 
@@ -184,18 +180,22 @@ class GeneralSettingsWindowController: NSObject, NSWindowDelegate {
     static let shared = GeneralSettingsWindowController()
     private var window: NSWindow?
 
-    func showWindow() {
+    private let navigation = SettingsNavigation()
+
+    func showWindow(tab: SettingsTab? = nil) {
+        if let tab { navigation.tab = tab }
         if let existing = window, existing.isVisible {
             existing.makeKeyAndOrderFront(nil)
             return
         }
 
-        let settingsView = GeneralSettingsView()
+        let settingsView = GeneralSettingsView(navigation: navigation)
         let hostingController = NSHostingController(rootView: settingsView)
         let win = NSWindow(contentViewController: hostingController)
         win.title = L10n.tr("Settings")
         win.styleMask = [.titled, .closable, .resizable]
-        win.minSize = NSSize(width: 620, height: 520)
+        win.setContentSize(NSSize(width: 780, height: 610))
+        win.contentMinSize = NSSize(width: 700, height: 460)
         win.delegate = self
         win.center()
         win.makeKeyAndOrderFront(nil)
@@ -208,69 +208,6 @@ class GeneralSettingsWindowController: NSObject, NSWindowDelegate {
 
     func refreshLocalization() {
         window?.title = L10n.tr("Settings")
-    }
-}
-
-@MainActor
-class ShortcutSettingsWindowController: NSObject, NSWindowDelegate {
-    static let shared = ShortcutSettingsWindowController()
-    private var window: NSWindow?
-
-    func showWindow() {
-        if let existing = window, existing.isVisible {
-            existing.makeKeyAndOrderFront(nil)
-            return
-        }
-
-        let settingsView = ShortcutSettingsView()
-        let hostingController = NSHostingController(rootView: settingsView)
-        let win = NSWindow(contentViewController: hostingController)
-        win.title = L10n.tr("Shortcut Settings")
-        win.styleMask = [.titled, .closable]
-        win.delegate = self
-        win.center()
-        win.makeKeyAndOrderFront(nil)
-        window = win
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        window = nil
-    }
-
-    func refreshLocalization() {
-        window?.title = L10n.tr("Shortcut Settings")
-    }
-}
-
-@MainActor
-class ContentSettingsWindowController: NSObject, NSWindowDelegate {
-    static let shared = ContentSettingsWindowController()
-    private var window: NSWindow?
-
-    func showWindow() {
-        if let existing = window, existing.isVisible {
-            existing.makeKeyAndOrderFront(nil)
-            return
-        }
-
-        let settingsView = ContentSettingsView()
-        let hostingController = NSHostingController(rootView: settingsView)
-        let win = NSWindow(contentViewController: hostingController)
-        win.title = L10n.tr("Content Settings")
-        win.styleMask = [.titled, .closable, .resizable]
-        win.minSize = NSSize(width: 420, height: 440)
-        win.delegate = self
-        win.center()
-        win.makeKeyAndOrderFront(nil)
-        window = win
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        window = nil
-    }
-
-    func refreshLocalization() {
-        window?.title = L10n.tr("Content Settings")
     }
 }
 

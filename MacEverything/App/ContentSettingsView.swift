@@ -1,114 +1,55 @@
 import SwiftUI
 
 struct ContentSettingsView: View {
-    @ObservedObject private var settings = AppSettings.shared
     @State private var extensions: [String] = []
-    @State private var newExtension: String = ""
-    @State private var maxFileSizeMB: Double = 1.0
-    @State private var indexedCount: UInt32 = 0
-
-    @State private var initialExtensions: [String] = []
-    @State private var initialMaxFileSizeMB: Double = 1.0
-
+    @State private var saved: [String] = []
+    @State private var newExtension = ""
     private let bridge = MacSearchBridge.shared()
 
     var body: some View {
-        Form {
-            Section(L10n.tr("Content Indexing")) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.tr("Indexed Files: %d", Int(indexedCount)))
-                        .font(.headline)
-
-                    Divider()
-
-                    Text(L10n.tr("Max File Size"))
-                        .font(.subheadline)
-                    HStack {
-                        Slider(value: $maxFileSizeMB, in: 0.1...10.0, step: 0.1)
-                        Text(String(format: "%.1f MB", maxFileSizeMB))
-                            .frame(width: 60)
+        FlowLayout(spacing: 6) {
+            ForEach(extensions, id: \.self) { ext in
+                HStack(spacing: 4) {
+                    Text("." + ext).font(.system(.caption, design: .monospaced))
+                    Button {
+                        extensions.removeAll { $0 == ext }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }
-
-                    Divider()
-
-                    Text(L10n.tr("File Extensions"))
-                        .font(.subheadline)
-
-                    ScrollView {
-                        FlowLayout(spacing: 4) {
-                            ForEach(extensions, id: \.self) { ext in
-                                HStack(spacing: 2) {
-                                    Text(".\(ext)")
-                                        .font(.caption)
-                                    Button {
-                                        removeExtension(ext)
-                                    } label: {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .font(.caption2)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(Color.secondary.opacity(0.2)))
-                            }
-                        }
-                    }
-                    .frame(maxHeight: 120)
-
-                    HStack {
-                        TextField(L10n.tr("Add extension..."), text: $newExtension)
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit { addExtension() }
-                        Button(L10n.tr("Add")) { addExtension() }
-                            .disabled(newExtension.isEmpty)
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.tr("Remove .%@", ext))
                 }
-            }
-
-            Section {
-                Button(L10n.tr("Apply")) {
-                    applySettings()
-                }
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Color.primary.opacity(0.06), in: Capsule())
             }
         }
-        .padding()
-        .frame(width: 400, height: 420)
-        .onAppear { loadSettings() }
+        HStack {
+            TextField(L10n.tr("Add extension..."), text: $newExtension)
+                .textFieldStyle(.roundedBorder).onSubmit(addExtension)
+            Button(L10n.tr("Add"), action: addExtension).disabled(normalized.isEmpty)
+            Spacer()
+            Button(L10n.tr("Apply and Rebuild")) {
+                bridge.setContentExtensions(extensions)
+                saved = extensions
+                NotificationCenter.default.post(name: .rebuildContentIndex, object: nil)
+            }
+            .disabled(extensions == saved)
+        }
+        .onAppear {
+            saved = bridge.contentGetExtensions()
+            extensions = saved
+        }
     }
 
-    private func loadSettings() {
-        indexedCount = bridge.contentIndexedFileCount()
-        extensions = bridge.contentGetExtensions()
-        maxFileSizeMB = Double(bridge.contentGetMaxFileSize()) / (1024.0 * 1024.0)
-
-        initialExtensions = extensions
-        initialMaxFileSizeMB = maxFileSizeMB
+    private var normalized: String {
+        newExtension.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased().replacingOccurrences(of: ".", with: "")
     }
 
     private func addExtension() {
-        let ext = newExtension.trimmingCharacters(in: .whitespaces).lowercased()
-            .replacingOccurrences(of: ".", with: "")
-        guard !ext.isEmpty, !extensions.contains(ext) else { return }
-        extensions.append(ext)
+        guard !normalized.isEmpty, !extensions.contains(normalized) else { return }
+        extensions.append(normalized)
         newExtension = ""
-    }
-
-    private func removeExtension(_ ext: String) {
-        extensions.removeAll { $0 == ext }
-    }
-
-    private func applySettings() {
-        let dirty = extensions != initialExtensions || maxFileSizeMB != initialMaxFileSizeMB
-        guard dirty else { return }
-        settings.contentMaxFileSizeMB = maxFileSizeMB
-        bridge.setContentMaxFileSize(UInt64(maxFileSizeMB * 1024 * 1024))
-        bridge.setContentExtensions(extensions)
-        DispatchQueue.global().async {
-            bridge.rebuildContentIndex()
-        }
-        initialExtensions = extensions
-        initialMaxFileSizeMB = maxFileSizeMB
     }
 }
 

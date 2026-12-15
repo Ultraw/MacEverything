@@ -2,7 +2,14 @@ import SwiftUI
 import Foundation
 import os
 
-/// Shared highlight function used by ResultRow and ContentResultRow.
+/// Content queries match a literal phrase. Filename operators and the query prefix
+/// are not part of the snippet and must not be interpreted as filename hints.
+func contentSnippetRanges(in text: String, keyword: String) -> [Range<String.Index>] {
+    guard !keyword.isEmpty else { return [] }
+    return findAllLiteralRanges(in: text, literals: [keyword], options: .caseInsensitive)
+}
+
+/// Shared keyword highlighter.
 /// Finds all case-insensitive, non-overlapping occurrences of `keyword`
 /// in `text` and renders matched segments in bold + `highlightColor`.
 /// For glob-style keywords containing `*` or `?`, highlights the literal

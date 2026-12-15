@@ -35,8 +35,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
                 L10n.setLanguage(language)
                 self?.setupStatusBar()
                 GeneralSettingsWindowController.shared.refreshLocalization()
-                ShortcutSettingsWindowController.shared.refreshLocalization()
-                ContentSettingsWindowController.shared.refreshLocalization()
                 SearchSyntaxHelpWindowController.shared.refreshLocalization()
                 RegexHelpWindowController.shared.refreshLocalization()
             }
@@ -244,8 +242,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         let hostingController = NSHostingController(rootView: ContentView().environmentObject(ThemeManager.shared))
         let win = NSWindow(contentViewController: hostingController)
         win.styleMask = NSWindow.StyleMask([.titled, .closable, .miniaturizable, .resizable])
-        win.setContentSize(NSSize(width: 800, height: 600))
-        win.minSize = NSSize(width: 600, height: 400)
+        win.setContentSize(NSSize(width: 780, height: 540))
+        win.minSize = NSSize(width: 640, height: 420)
         win.delegate = self
         SearchWindowSupport.configure(win, searchText: "", presentation: presentation, tabTarget: tabTarget)
         if let tabTarget {
@@ -286,7 +284,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
 
     @objc private func openShortcutSettings() {
         NSApp.activate(ignoringOtherApps: true)
-        ShortcutSettingsWindowController.shared.showWindow()
+        GeneralSettingsWindowController.shared.showWindow(tab: .shortcuts)
     }
 
     @objc private func openSettings() {
@@ -415,6 +413,8 @@ enum SearchWindowSupport {
                           presentation: Presentation = .window,
                           tabTarget: NSWindow? = nil) {
         window.identifier = windowIdentifier
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
         updateTitle(window, searchText: searchText)
 
         switch presentation {

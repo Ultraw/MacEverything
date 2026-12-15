@@ -85,6 +85,7 @@ enum ResultDensity: String, CaseIterable, Codable, Identifiable {
 }
 
 enum ResultDisplayMode: String, CaseIterable, Codable, Identifiable {
+    case stacked
     case list
     case grid
 
@@ -92,6 +93,7 @@ enum ResultDisplayMode: String, CaseIterable, Codable, Identifiable {
 
     var title: String {
         switch self {
+        case .stacked: return L10n.tr("Two Lines")
         case .list: return L10n.tr("List")
         case .grid: return L10n.tr("Grid")
         }
@@ -436,7 +438,7 @@ final class AppSettings: ObservableObject {
         fontSize = CGFloat(clamped(defaults.object(forKey: Key.fontSize) as? Double ?? 13.0, 10.0, 24.0))
         resultRowHeight = CGFloat(clamped(defaults.object(forKey: Key.resultRowHeight) as? Double ?? 38.0, 20.0, 120.0))
         showThumbnails = defaults.object(forKey: Key.showThumbnails) as? Bool ?? true
-        resultDisplayMode = ResultDisplayMode(rawValue: defaults.string(forKey: Key.resultDisplayMode) ?? "") ?? .list
+        resultDisplayMode = ResultDisplayMode(rawValue: defaults.string(forKey: Key.resultDisplayMode) ?? "") ?? .stacked
         inspectorDisplayMode = InspectorDisplayMode(
             rawValue: defaults.string(forKey: Key.inspectorDisplayMode) ?? ""
         ) ?? .adaptive
@@ -547,7 +549,7 @@ final class AppSettings: ObservableObject {
         showCreatedDate = true
         showModifiedDate = true
         showDateTime = false
-        resultDisplayMode = .list
+        resultDisplayMode = .stacked
         inspectorDisplayMode = .adaptive
         gridIconSize = 128
     }

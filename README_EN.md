@@ -25,8 +25,25 @@
 ---
 
 <p align="center">
-  <img src="assets/screen-shot-en.png" alt="MacEverything Screenshot" width="720" />
+  <img src="assets/screen-shot-en.png" alt="MacEverything" width="820" />
 </p>
+
+## Interface update · December 15, 2026
+
+The screenshot above shows the current `main` branch. New users see names and paths on separate lines. If you already use List or Grid, the app keeps that preference. Choose the first view button below the search field to try Two Lines.
+
+- **Compare files with the same name.** Press ⌘2 to put paths first or ⌘4 to sort by modification date and show dates on the right.
+- **Filter and organize.** File types and the folder filter sit below the search field. The bottom bar shows index and match counts, elapsed time, sorting, export, advanced filters and settings. Hover over the index count for memory usage.
+- **Manage settings.** Press ⌘, to review shortcuts and adjust indexing, content search and appearance. Edit extensions and rebuild the content index on the same page.
+- **Optional AI search.** On macOS 26 or later with Apple Intelligence available, click AI to preview filters suggested by the on-device model. Choose Apply to replace the search text. Standard search still runs on macOS 15 or later.
+
+<details>
+<summary>Show shortcut settings and the Chinese light appearance</summary>
+
+![Shortcut settings](assets/settings-shortcuts-en.png)
+![Chinese two-line view](assets/screen-shot.png)
+
+</details>
 
 ## Why this fork exists
 
@@ -121,7 +138,7 @@ Regex uses RE2. Put other conditions before `regex:`, which consumes all remaini
 
 ### Full-Text Content Search
 
-Type `infile:keyword` to search file contents — results include highlighted context snippets around the keyword. Powered by a Trigram index for speed, only re-indexing changed files. Configure indexed file types and max file size in Content Settings.
+Type `infile:keyword` to search file contents — results include highlighted context snippets around the keyword. Powered by a Trigram index for speed, only re-indexing changed files. In Settings → Content, set the size limit, add extensions and choose Apply and Rebuild.
 
 ### Real-Time Sync, Always Up to Date
 
@@ -137,9 +154,9 @@ Type `infile:keyword` to search file contents — results include highlighted co
 - **Path filter** — narrow the current result set by a path fragment, useful when a broad query spans many directories
 - **Recent folders** — choose a folder directly from the path filter and reuse or remove any of the five most recent folders
 - **Result export** — export every result within the configured query limit as CSV or TXT, independent of GUI pagination; filename search defaults to 10,000 and supports up to 100,000, while content search has a separate configurable limit capped at 200
-- **Advanced filters** — a labeled entry on the right side of the bottom status bar filters by file size and modified date, with common presets and custom ranges
+- **Advanced filters** — the filter button next to Settings filters by file size and modified date, with common presets and custom ranges
 - **Configurable result columns** — sort by name, extension, path, size, or modified date; extension/path/size/date columns can be shown or hidden, and column widths are resizable
-- **List and icon modes** — the labeled view controls sit on the right side of the vertically centered quick-filter bar; the five-level aspect-preserving thumbnail slider stays visible and is disabled in list mode or when there are no results
+- **Two Lines, List and Grid** — switch views on the right of the filter bar. Grid shows a five-level thumbnail slider when space permits. You can also resize thumbnails in Settings → Appearance.
 - **Adjustable result appearance** — list thumbnails are enabled by default, results can be made more compact or spacious, and the color editor automatically selects the active light or dark appearance
 - **Drag & drop** — drag files directly from search results to Finder, VS Code, Xcode, or any application
 - **Keyboard and context actions** — Enter can open or rename the selected result; supports arrow-key selection, result-list focus, and context actions for Open / Reveal in Finder / Copy Full Path
