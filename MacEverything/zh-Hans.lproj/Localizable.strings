@@ -531,3 +531,5 @@
 "Ready" = "已就绪";
 "Check" = "检查";
 "The on-device model suggests filters as you type. Choose Apply to replace the search text." = "输入描述后，本机模型会建议搜索条件。点按“应用”可替换搜索框中的文字。";
+"Ascending" = "升序";
+"Descending" = "降序";

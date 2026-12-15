@@ -530,3 +530,5 @@
 "Ready" = "Ready";
 "Check" = "Check";
 "The on-device model suggests filters as you type. Choose Apply to replace the search text." = "The on-device model suggests filters as you type. Choose Apply to replace the search text.";
+"Ascending" = "Ascending";
+"Descending" = "Descending";

@@ -7,13 +7,24 @@ struct SearchStatusBar: View {
     @ObservedObject private var settings = AppSettings.shared
     @State private var showingAdvancedFilters = false
 
+    private static let textFont = Font.system(size: 12).monospacedDigit()
+    private static let iconSize: CGFloat = 14
+    private static let controlSize: CGFloat = 24
+
+    private func icon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .resizable()
+            .scaledToFit()
+            .frame(width: Self.iconSize, height: Self.iconSize)
+    }
+
     var body: some View {
         let advancedFiltersDisabled = !service.scanComplete || viewModel.isContentSearch
 
         HStack(spacing: 8) {
             HStack(spacing: 8) {
                 if service.startupFailed {
-                    Image(systemName: "exclamationmark.shield.fill")
+                    icon("exclamationmark.shield.fill")
                         .foregroundColor(.red)
                     Text(service.startupFailureReason.isEmpty
                          ? L10n.tr("Search service unavailable")
@@ -68,7 +79,7 @@ struct SearchStatusBar: View {
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 12) {
+            HStack(spacing: 6) {
                 if !viewModel.isContentSearch {
                     Menu {
                         ForEach(SortField.allCases) { field in
@@ -81,10 +92,22 @@ struct SearchStatusBar: View {
                             }
                         }
                     } label: {
-                        Label(settings.sortField.title, systemImage: settings.sortField == .relevance
-                              ? "arrow.up.arrow.down" : settings.sortAscending ? "arrow.up" : "arrow.down")
+                        HStack(spacing: 5) {
+                            Text(settings.sortField.title).font(Self.textFont)
+                            Image(systemName: sortSymbol)
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(width: 11)
+                                .accessibilityHidden(true)
+                        }
+                        .padding(.horizontal, 5)
+                        .frame(height: Self.controlSize)
+                        .contentShape(Rectangle())
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.tr("Sort Results By"))
+                    .accessibilityValue(sortDescription)
                     .help(L10n.tr("Sort Results By"))
                     .accessibilityIdentifier("sortResults")
                 }
@@ -92,10 +115,11 @@ struct SearchStatusBar: View {
                 Button {
                     showingExport.toggle()
                 } label: {
-                    Label(L10n.tr("Export"), systemImage: "square.and.arrow.down").labelStyle(.iconOnly)
-                        .frame(height: 22)
+                    icon("square.and.arrow.down")
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(StatusButtonStyle())
+                .accessibilityLabel(L10n.tr("Export"))
+                .accessibilityIdentifier("exportResults")
                 .help(L10n.tr("Export Search Results"))
                 .disabled(viewModel.totalMatches == 0)
                 .popover(isPresented: $showingExport, arrowEdge: .bottom) {
@@ -106,20 +130,18 @@ struct SearchStatusBar: View {
                     showingAdvancedFilters.toggle()
                 } label: {
                     HStack(spacing: 3) {
-                        Image(systemName: viewModel.advancedFilters.activeFilterCount > 0
-                              ? "line.3.horizontal.decrease.circle.fill"
-                              : "line.3.horizontal.decrease.circle")
+                        icon(viewModel.advancedFilters.activeFilterCount > 0
+                             ? "line.3.horizontal.decrease.circle.fill"
+                             : "line.3.horizontal.decrease.circle")
                         if viewModel.advancedFilters.activeFilterCount > 0 {
                             Text("\(viewModel.advancedFilters.activeFilterCount)")
-                                .font(.caption2.monospacedDigit())
+                                .font(Self.textFont)
                         }
                     }
-                    .foregroundColor(advancedFiltersDisabled
-                                     ? Color.secondary.opacity(0.5)
-                                     : (viewModel.advancedFilters.activeFilterCount > 0 ? .accentColor : .secondary))
-                    .frame(minWidth: 16, minHeight: 22)
+                    .foregroundStyle(viewModel.advancedFilters.activeFilterCount > 0 ? Color.accentColor : Color.secondary)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(StatusButtonStyle())
+                .accessibilityIdentifier("advancedFilters")
                 .disabled(advancedFiltersDisabled)
                 .help(L10n.tr("File Size and Modified Date Filters"))
                 .accessibilityLabel(L10n.tr("File Size and Modified Date Filters"))
@@ -127,13 +149,13 @@ struct SearchStatusBar: View {
                 .popover(isPresented: $showingAdvancedFilters, arrowEdge: .bottom) {
                     AdvancedFilterPopover(viewModel: viewModel)
                 }
-                Divider().frame(height: 14)
+                Divider().frame(height: Self.iconSize)
                 Button {
                     GeneralSettingsWindowController.shared.showWindow()
                 } label: {
-                    Image(systemName: "gearshape").font(.system(size: 13))
+                    icon("gearshape")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StatusButtonStyle())
                 .help(L10n.tr("Settings...") + " (⌘,)")
                 .accessibilityLabel(L10n.tr("Settings..."))
                 .accessibilityIdentifier("openSettings")
@@ -141,12 +163,35 @@ struct SearchStatusBar: View {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: true, vertical: false)
         }
-        .font(.caption.monospacedDigit())
+        .font(Self.textFont)
         .padding(.horizontal, 14)
-        .padding(.vertical, 6)
+        .padding(.vertical, 5)
         .background(.bar)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("statusBar")
+    }
+
+    // Relevance follows the engine's order and has no ascending/descending state.
+    private var sortSymbol: String {
+        if settings.sortField == .relevance { return "chevron.up.chevron.down" }
+        return settings.sortAscending ? "chevron.up" : "chevron.down"
+    }
+
+    private var sortDescription: String {
+        let field = settings.sortField.title
+        guard settings.sortField != .relevance else { return field }
+        return field + " · " + (settings.sortAscending ? L10n.tr("Ascending") : L10n.tr("Descending"))
+    }
+
+    private struct StatusButtonStyle: ButtonStyle {
+        @Environment(\.isEnabled) private var isEnabled
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .frame(minWidth: SearchStatusBar.controlSize, minHeight: SearchStatusBar.controlSize)
+                .contentShape(Rectangle())
+                .opacity(isEnabled ? (configuration.isPressed ? 0.55 : 1) : 0.4)
+        }
     }
 
     @ViewBuilder
