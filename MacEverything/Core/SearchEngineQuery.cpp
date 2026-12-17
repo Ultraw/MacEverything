@@ -329,9 +329,18 @@ std::vector<uint32_t> SearchEngine::query(const std::string& keyword, uint32_t m
 
 std::vector<uint32_t> SearchEngine::query(const std::string& keyword, uint32_t maxResults,
                                           bool useTrigram, QueryTimingInfo& timing,
-                                          uint64_t sessionId) const {
+                                          uint64_t sessionId, DesktopDelta* delta) const {
+    if (delta) {
+        auto since = delta->since;
+        *delta = {};
+        delta->since = since;
+    }
     // Acquire per-session generation so only same-session queries cancel each other.
     auto [genAtom, myGen] = acquireSessionGeneration(sessionId);
+    if (delta) {
+        delta->token = genAtom;
+        delta->generation = myGen;
+    }
 
     if (keyword.empty()) return {};
 
@@ -406,8 +415,26 @@ std::vector<uint32_t> SearchEngine::query(const std::string& keyword, uint32_t m
     NarrowKey plainKey;
     const bool plain = alternate.empty() && plainSubstringKey(pq.original, plainKey);
     if (plain) {
+        // Only complete, plain substring queries can be patched. Rebuild for
+        // time filters, aliases, Unicode alternatives, gaps or changed scope.
+        if (delta) {
+            candidateScope.scores = &delta->scores;
+            if (delta->since) {
+                std::shared_lock lock(mutex_);
+                const auto now = revision();
+                if (delta->since >= editFloor_ && delta->since <= now) {
+                    for (auto [stamp, id] : edits_)
+                        if (stamp > delta->since) delta->edited.push_back(id);
+                    auto& ids = delta->edited;
+                    std::sort(ids.begin(), ids.end());
+                    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+                    candidateScope.restrictIds = &ids;
+                    candidateScope.restrictEpoch = now;
+                }
+            }
+        }
         uint64_t restrictEpoch = 0;
-        if (loadNarrowIds(plainKey, restrictIds, restrictEpoch)) {
+        if (!candidateScope.restrictIds && loadNarrowIds(plainKey, restrictIds, restrictEpoch)) {
             candidateScope.restrictIds = &restrictIds;
             candidateScope.restrictEpoch = restrictEpoch;
         }
@@ -418,7 +445,12 @@ std::vector<uint32_t> SearchEngine::query(const std::string& keyword, uint32_t m
     auto result = queryAdvanced(pq.original, internalMaxResults, useTrigram, timing,
                                 myGen, genAtom.get(), plain ? &candidateScope : nullptr);
     if (genAtom->load(std::memory_order_relaxed) != myGen || candidateScope.cancelled) return {};
-    if (plain && !candidateScope.captureExceeded && capturedIds.size() <= kNarrowCaptureLimit) {
+    if (plain && delta) {
+        delta->epoch = candidateScope.observedEpoch;
+        delta->incremental = candidateScope.restrictIds == &delta->edited && candidateScope.usedNarrow;
+        delta->reusable = maxResults == 0 && delta->scores.size() == result.size();
+    }
+    if (plain && !(delta && delta->incremental) && !candidateScope.captureExceeded && capturedIds.size() <= kNarrowCaptureLimit) {
         storeNarrowIds(plainKey, std::move(capturedIds), candidateScope.observedEpoch);
     }
 

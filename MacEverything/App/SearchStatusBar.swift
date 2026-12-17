@@ -197,7 +197,9 @@ struct SearchStatusBar: View {
     @ViewBuilder
     private var resultSummary: some View {
         let count = viewModel.isContentSearch ? viewModel.contentResults.count : viewModel.displayItems.count
-        if viewModel.resultLimitReached {
+        if viewModel.resultLimitReached && !viewModel.isContentSearch {
+            Text(L10n.tr("%d of %d · limit %d", count, viewModel.totalMatches, viewModel.effectiveMaxResults))
+        } else if viewModel.resultLimitReached {
             Text(L10n.tr("Result %d, total results limited to %d; add search terms.", count, viewModel.effectiveMaxResults))
         } else if count < viewModel.totalMatches {
             Text(L10n.tr("Showing %d of %d results", count, viewModel.totalMatches))

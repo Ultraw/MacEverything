@@ -108,7 +108,7 @@ void SearchEngine::loadRecordsV6(StringPool&& origNamePool,
 
     LOG_INFO("SearchEngine", "loadRecordsV6: loaded " << n << " records (" << actualLive
              << " live), Phase 2 pending");
-    noteIndexMutationUnlocked();
+    noteIndexMutationUnlocked(true);
 }
 
 void SearchEngine::completePhase2() {

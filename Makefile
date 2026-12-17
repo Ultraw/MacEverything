@@ -67,8 +67,21 @@ test-tsan: test_all.cpp $(CORE_SRCS)
 # === Test targets ===
 test: test-fast
 
-test-fast: test_all test-swift-file-operations lint-bridge lint-localizations lint-docs test-release-signing test-mace-client test-swift-content-roots test-swift-cli-install test-swift-interaction test-swift-mcp test-swift-export test-swift-highlight test-swift-throttle test-swift-l10n
+test-fast: test_all test-swift-volumes test-swift-file-operations lint-bridge lint-localizations lint-docs test-release-signing test-mace-client test-swift-content-roots test-swift-cli-install test-swift-interaction test-swift-mcp test-swift-export test-swift-highlight test-swift-throttle test-swift-l10n
 	./test_all --fast --quiet
+
+.PHONY: test-swift-volumes test-desktop
+test-swift-volumes:
+	mkdir -p build/tests
+	xcrun swiftc -DARCHIVE_TEST MacEverything/App/VolumeLibrary.swift tests/test_volume_checkpoint.swift -o build/tests/test_volumes
+	./build/tests/test_volumes
+
+test-desktop: $(RE2_PREFIX)/lib/libre2_bundle.a
+	mkdir -p build/tests
+	$(CXX) $(CXXFLAGS) $(RE2_CFLAGS) $(FRAMEWORKS) -framework Foundation -fobjc-arc \
+		-IMacEverything/Core -IMacEverything/Bridge tests/test_desktop_search.mm $(CORE_SRCS) \
+		$(RE2_LDFLAGS) -o build/tests/test_desktop
+	./build/tests/test_desktop
 
 .PHONY: test-release-signing
 test-release-signing:

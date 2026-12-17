@@ -491,6 +491,11 @@ PostingIndex<uint64_t> SearchEngine::buildCJKBigramIndexFromData(
 // ---------------------------------------------------------------------------
 
 void SearchEngine::markPageDirty(uint32_t recordIndex) {
+    edits_.emplace_back(revision() + 1, recordIndex);
+    if (edits_.size() > 4096) {
+        editFloor_ = edits_.front().first;
+        edits_.pop_front();
+    }
     uint32_t page = recordIndex / kRecordsPerPage;
     if (page < dirtyPages_.size()) {
         dirtyPages_[page] = true;

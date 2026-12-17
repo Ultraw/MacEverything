@@ -9,6 +9,7 @@ struct ContentView: View {
     @ObservedObject private var settings = AppSettings.shared
     @EnvironmentObject private var theme: ThemeManager
     @State private var scrollViewID = 0
+    @State private var pendingRefresh = false
     @State private var hostWindow: NSWindow?
     @FocusState private var isSearchFieldFocused: Bool
     @State private var resultListFocused = false
@@ -426,6 +427,17 @@ struct ContentView: View {
             viewModel.clearContentResults()
         }
         .onReceive(NotificationCenter.default.publisher(for: .searchServiceDidRefresh)) { _ in
+            if service.scanComplete && hostWindow?.occlusionState.contains(.visible) != true {
+                pendingRefresh = true
+            } else {
+                pendingRefresh = false
+                viewModel.refreshForServiceUpdate()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+            guard let window = note.object as? NSWindow, hostWindow === window,
+                  window.occlusionState.contains(.visible), pendingRefresh else { return }
+            pendingRefresh = false
             viewModel.refreshForServiceUpdate()
         }
         .onReceive(NotificationCenter.default.publisher(for: .searchWindowDidRestore)) { notification in
@@ -457,8 +469,9 @@ struct ContentView: View {
             showingAdvancedFilters = false
             viewModel.recordSearchOnFocusLoss()
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in
-            restoreSearchInteraction()
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
+            guard let window = note.object as? NSWindow, hostWindow === window else { return }
+            if !pendingRefresh { restoreSearchFocus() }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
             guard let window = notification.object as? NSWindow,

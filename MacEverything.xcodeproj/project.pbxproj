@@ -52,6 +52,7 @@
 		A100001A /* StringUtils.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A2000028; };
 		A100001B /* Logger.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A200002A; };
 		A100001C /* AppLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200002B; };
+		AB1200D1 /* VolumeLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2200D1; };
 		A100001D /* InstanceLock.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A200002D; };
 		A100001E /* SearchHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200002E; };
 		A100001F /* PagedIndexWriter.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A2000030; };
@@ -158,6 +159,7 @@
 		A2000029 /* Logger.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Logger.h; sourceTree = "<group>"; };
 		A200002A /* Logger.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Logger.cpp; sourceTree = "<group>"; };
 		A200002B /* AppLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLogger.swift; sourceTree = "<group>"; };
+		AB2200D1 /* VolumeLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeLibrary.swift; sourceTree = "<group>"; };
 		A200002C /* InstanceLock.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = InstanceLock.h; sourceTree = "<group>"; };
 		A200002D /* InstanceLock.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = InstanceLock.cpp; sourceTree = "<group>"; };
 		A200002E /* SearchHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchHistoryStore.swift; sourceTree = "<group>"; };
@@ -374,6 +376,7 @@
 				A2000046 /* HighlightHint.swift */,
 				A2000044 /* HighlightedSearchField.swift */,
 				A200002B /* AppLogger.swift */,
+				AB2200D1 /* VolumeLibrary.swift */,
 				A200002E /* SearchHistoryStore.swift */,
 				D2000001 /* MCPConfigManager.swift */,
 				A2000043 /* SearchOptions.swift */,
@@ -628,6 +631,7 @@
 				A100001A /* StringUtils.cpp in Sources */,
 				A100001B /* Logger.cpp in Sources */,
 				A100001C /* AppLogger.swift in Sources */,
+				AB1200D1 /* VolumeLibrary.swift in Sources */,
 				A100001D /* InstanceLock.cpp in Sources */,
 				A100001E /* SearchHistoryStore.swift in Sources */,
 				A100001F /* PagedIndexWriter.cpp in Sources */,

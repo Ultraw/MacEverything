@@ -1,4 +1,5 @@
 #pragma once
+#include <deque>
 #include "FileRecord.h"
 #include "DiskRecordStore.h"
 #include "ContentIndex.h" // for Trigram type and extractTrigrams/makeTrigram
@@ -101,7 +102,19 @@ struct QueryTimingInfo {
 /// Optional controls for one `queryAdvanced` call.
 /// `restrictIds` is a verified superset from an earlier plain substring query.
 /// `capturedIds` receives every match, separate from the ranked `maxResults` window.
+struct DesktopDelta {
+    std::shared_ptr<std::atomic<uint64_t>> token;
+    uint64_t generation = 0;
+    uint64_t since = 0;
+    uint64_t epoch = 0;
+    bool incremental = false;
+    bool reusable = false;
+    std::vector<uint32_t> edited;
+    std::vector<uint32_t> scores;
+};
+
 struct QueryCandidateScope {
+    std::vector<uint32_t>* scores = nullptr;
     const std::vector<uint32_t>* restrictIds = nullptr;
     uint64_t restrictEpoch = 0;
     std::vector<uint32_t>* capturedIds = nullptr;
@@ -262,7 +275,13 @@ public:
     /// Same as query() but also populates timing breakdown.
     std::vector<uint32_t> query(const std::string& keyword, uint32_t maxResults,
                                 bool useTrigram, QueryTimingInfo& timing,
-                                uint64_t sessionId = 0) const;
+                                uint64_t sessionId = 0, DesktopDelta* delta = nullptr) const;
+
+    uint64_t revision() const { return mutationEpoch_.load(std::memory_order_acquire); }
+    // Only filename-visible records may enter a removable-volume archive.
+    std::vector<uint32_t> volumeRecords(const std::string& prefix) const;
+    bool narrowByMetadata(std::vector<uint32_t>& ids, size_t limit, bool bySize,
+                          bool ascending, uint64_t generation) const;
 
     /// Advanced query: evaluate an AST with boolean operators, quoted phrases,
     /// and filter nodes. Uses trigram index for TERM nodes, then applies
@@ -708,7 +727,10 @@ private:
     /// Bumped on every record-set change, including ones that do not compact.
     /// Session cancellation generation is a different counter.
     std::atomic<uint64_t> mutationEpoch_{1};
-    void noteIndexMutationUnlocked();
+    // Dirty IDs are stamped with the next commit while the writer owns mutex_.
+    std::deque<std::pair<uint64_t, uint32_t>> edits_;
+    uint64_t editFloor_ = 1;
+    void noteIndexMutationUnlocked(bool invalidate = false);
 
     /// Plain substring queries remembered so the next keystroke can rescan
     /// their full hit list. One slot; a newer eligible query replaces it.

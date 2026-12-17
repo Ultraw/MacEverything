@@ -28,6 +28,14 @@
   <img src="assets/screen-shot-en.png" alt="MacEverything" width="820" />
 </p>
 
+## File search update · December 17, 2026
+
+- Desktop filename searches filter paths and sort all matches before limiting results. The status bar distinguishes loaded rows, total matches and the limit.
+- Complete, simple queries can update only changed rows. Expired edit history, a rebuilt index or a changed query triggers a new search.
+- Enable **Keep offline file indexes** under **Settings → Indexing → Volumes** to save compressed snapshots of indexed folders on external drives and network shares. This is off by default. Update snapshots before disconnecting. Offline rows support copying paths only. Turning the feature off leaves existing snapshots available for removal per volume.
+- File operations check file identity to detect replacements. Copy Index Diagnostics reports up to 64 recent events with timestamps, event types, counts and durations only.
+- Run `make test-fast` and `make test-desktop` for regression coverage including 10,051 matches, path filters, incremental refresh and multi-volume results.
+
 ## Interface update · December 15, 2026
 
 The screenshot above shows the current `main` branch. New users see names and paths on separate lines. If you already use List or Grid, the app keeps that preference. Choose the first view button below the search field to try Two Lines.

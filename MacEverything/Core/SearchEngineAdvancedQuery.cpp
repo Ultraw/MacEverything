@@ -1445,6 +1445,7 @@ std::vector<uint32_t> SearchEngine::queryAdvanced(const std::string& input,
     result.reserve(resultCount);
     for (size_t i = 0; i < resultCount; i++) {
         result.push_back(merged[i].idx);
+        if (scope && scope->scores) scope->scores->push_back(merged[i].score);
     }
 
     // Populate timing

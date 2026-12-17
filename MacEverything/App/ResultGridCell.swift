@@ -48,6 +48,7 @@ struct ResultGridCell: View {
         .onHover { hovering in
             isHovered = hovering
         }
+        .help(item.offline ? L10n.tr("Offline · Copy path only") : item.fullPath)
         .contextMenu {
             FileItemContextMenu(
                 item: item,
@@ -57,7 +58,7 @@ struct ResultGridCell: View {
         }
         .background(
             ResultClickMonitor(enabled: true,
-                               dragURLs: contextActionItems.map { URL(fileURLWithPath: $0.fullPath) },
+                               dragURLs: contextActionItems.filter { !$0.offline }.map { URL(fileURLWithPath: $0.fullPath) },
                                preservesMultipleSelection: isSelected && selectedItems.count > 1) { clickCount, modifiers in
                 handleClick(clickCount: clickCount, modifiers: modifiers)
             }
@@ -67,6 +68,7 @@ struct ResultGridCell: View {
 
     private func gridVisual(pixelSize: CGFloat) -> Image {
         // Subscribe to cache revisions so async thumbnails trigger a re-render.
+        if item.offline { return Image(systemName: "externaldrive.badge.xmark") }
         _ = iconCache.revision
         // Grid mode always shows thumbnails for browsable files; the list-mode
         // `showThumbnails` toggle does not apply here.

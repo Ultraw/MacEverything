@@ -17,10 +17,11 @@ Logger& Logger::instance() {
     return inst;
 }
 
-void Logger::init(const std::string& logDir, LogLevel level) {
+void Logger::init(const std::string& logDir, LogLevel level, bool privateMode) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (initialized_.load(std::memory_order_relaxed)) return;
 
+    privateMode_.store(privateMode, std::memory_order_relaxed);
     logDir_ = logDir;
     level_.store(level, std::memory_order_relaxed);
 
@@ -30,7 +31,7 @@ void Logger::init(const std::string& logDir, LogLevel level) {
     logFilePath_ = logDir_ + "/maceverything.log";
     file_ = fopen(logFilePath_.c_str(), "a");
     if (!file_) {
-        std::cerr << "[Logger] Failed to open log file: " << logFilePath_ << "\n";
+        std::cerr << "[Logger] Failed to open log file\n";
         return;
     }
 
@@ -48,8 +49,12 @@ void Logger::log(LogLevel level, const char* module, const std::string& message)
     // Avoid building the log string if logger is not initialized
     if (!initialized_.load(std::memory_order_relaxed)) return;
 
+    // Free-form messages can contain filenames, search terms and system errors.
+    // Release builds keep only the static module and severity for failures.
+    const bool restricted = privateMode_.load(std::memory_order_relaxed);
+    if (restricted && level < LogLevel::Warn) return;
     std::string line = formatTimestamp() + " [" + levelToString(level) + "] ["
-                     + module + "] " + message + "\n";
+                     + module + "] " + (restricted ? "details withheld" : message) + "\n";
 
     std::lock_guard<std::mutex> lock(mutex_);
 

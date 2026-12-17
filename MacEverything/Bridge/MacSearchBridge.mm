@@ -20,25 +20,7 @@ static std::string AppBundleVersion() {
     return version.length > 0 ? std::string(version.UTF8String) : std::string("unknown");
 }
 
-@implementation MEFileResult
-
-- (instancetype)initWithName:(NSString *)name
-                        path:(NSString *)path
-                        type:(uint8_t)type
-                        size:(uint64_t)size
-                     modTime:(time_t)modTime {
-    self = [super init];
-    if (self) {
-        _name = [name copy];
-        _path = [path copy];
-        _type = type;
-        _size = size;
-        _modTime = modTime;
-    }
-    return self;
-}
-
-@end
+#include "DesktopSearch.h"
 
 @implementation MEContentResult
 
@@ -46,6 +28,8 @@ static std::string AppBundleVersion() {
                         filePath:(NSString *)filePath
                          snippet:(NSString *)snippet
                      matchOffset:(uint32_t)matchOffset
+                           inode:(uint64_t)inode
+                          device:(int32_t)device
                         fileType:(uint8_t)fileType {
     self = [super init];
     if (self) {
@@ -53,6 +37,8 @@ static std::string AppBundleVersion() {
         _filePath = [filePath copy];
         _snippet = [snippet copy];
         _matchOffset = matchOffset;
+        _inode = inode;
+        _device = device;
         _fileType = fileType;
     }
     return self;
@@ -98,7 +84,7 @@ static std::string AppBundleVersion() {
 #ifdef DEBUG
     me::Logger::instance().init(logDir, me::LogLevel::Debug);
 #else
-    me::Logger::instance().init(logDir, me::LogLevel::Info);
+    me::Logger::instance().init(logDir, me::LogLevel::Warn, true);
 #endif
     LOG_INFO("App", "Logger initialized");
 }
@@ -433,11 +419,14 @@ static std::string AppBundleVersion() {
             indices, generation, [&](uint32_t, const FileRecord& r, const std::string& path) {
                 NSString *nsName = MEStringFromUTF8(r.name);
                 NSString *nsPath = MEStringFromUTF8(path);
-                [results addObject:[[MEFileResult alloc] initWithName:nsName
+                MEFileResult *hit = [[MEFileResult alloc] initWithName:nsName
                                                                 path:nsPath
                                                                 type:r.type
                                                                 size:r.size
-                                                             modTime:r.modTime]];
+                                                             modTime:r.modTime];
+                hit.inode = r.inode;
+                hit.device = r.devId;
+                [results addObject:hit];
             });
         if (stable) return results;
     }
@@ -469,11 +458,14 @@ static std::string AppBundleVersion() {
             indices, generation, [&](uint32_t, const FileRecord& r, const std::string& path) {
                 NSString *nsName = MEStringFromUTF8(r.name);
                 NSString *nsPath = MEStringFromUTF8(path);
-                [results addObject:[[MEFileResult alloc] initWithName:nsName
+                MEFileResult *hit = [[MEFileResult alloc] initWithName:nsName
                                                                 path:nsPath
                                                                 type:r.type
                                                                 size:r.size
-                                                             modTime:r.modTime]];
+                                                             modTime:r.modTime];
+                hit.inode = r.inode;
+                hit.device = r.devId;
+                [results addObject:hit];
             });
         if (stable) return results;
     }
@@ -493,6 +485,25 @@ static std::string AppBundleVersion() {
     engine->releaseSession(sessionId);
 }
 
+- (MEVolumeReader *)volumeReader:(NSString *)root {
+    auto engine = _serviceEngine->safeEngine();
+    if (!engine || ![root hasPrefix:@"/Volumes/"]) return nil;
+    auto reader = [MEVolumeReader new];
+    reader->source = engine;
+    reader->generation = engine->compactionGeneration();
+    reader->ids = engine->volumeRecords(root.UTF8String);
+    return reader;
+}
+
+- (MEDesktopPage *)desktopQuery:(NSString *)query limit:(uint32_t)limit session:(uint64_t)session
+        field:(NSString *)field ascending:(BOOL)ascending pathFilter:(NSString *)filter
+        previous:(MEDesktopPage *)previous archives:(NSArray<MEVolumeIndex *> *)archives
+        maskedRoots:(NSArray<NSString *> *)maskedRoots {
+    auto engine = _serviceEngine->safeEngine();
+    if (!engine) return nil;
+    return MECollectWindow(engine, query, limit, session, field, ascending, filter, previous, archives, maskedRoots);
+}
+
 - (NSArray<MEFileResult *> *)recentResults:(uint32_t)count {
     auto engine = _serviceEngine->safeEngine();
     if (!engine) return @[];
@@ -507,11 +518,14 @@ static std::string AppBundleVersion() {
             indices, generation, [&](uint32_t, const FileRecord& r, const std::string& path) {
                 NSString *nsName = MEStringFromUTF8(r.name);
                 NSString *nsPath = MEStringFromUTF8(path);
-                [results addObject:[[MEFileResult alloc] initWithName:nsName
+                MEFileResult *hit = [[MEFileResult alloc] initWithName:nsName
                                                                 path:nsPath
                                                                 type:r.type
                                                                 size:r.size
-                                                             modTime:r.modTime]];
+                                                             modTime:r.modTime];
+                hit.inode = r.inode;
+                hit.device = r.devId;
+                [results addObject:hit];
             });
         if (stable) return results;
     }

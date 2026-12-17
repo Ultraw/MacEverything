@@ -4,6 +4,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// Lightweight wrapper exposing a single file/directory result to Swift.
 @interface MEFileResult : NSObject
+@property (nonatomic, readonly) uint64_t inode;
+@property (nonatomic, readonly) int32_t device;
+@property (nonatomic, readonly) BOOL offline;
+@property (nonatomic, readonly) uint32_t recordID;
 @property (nonatomic, readonly) NSString *name;
 @property (nonatomic, readonly) NSString *path;
 @property (nonatomic, readonly) uint8_t type;      // 1=file, 2=dir, 3=symlink, 4=other
@@ -16,8 +20,27 @@ NS_ASSUME_NONNULL_BEGIN
                      modTime:(time_t)modTime;
 @end
 
+@interface MEDesktopPage : NSObject
+@property (nonatomic, readonly) NSArray<MEFileResult *> *rows;
+@property (nonatomic, readonly) NSUInteger total;
+@property (nonatomic, readonly) BOOL incremental;
+@end
+
+@interface MEVolumeReader : NSObject
+@property (nonatomic, readonly) NSUInteger count;
+- (nullable NSArray<MEFileResult *> *)batchAt:(NSUInteger)offset;
+@end
+
+@interface MEVolumeIndex : NSObject
+- (BOOL)appendName:(NSString *)name path:(NSString *)path type:(uint8_t)type
+              size:(uint64_t)size modified:(time_t)modified;
+- (BOOL)finish;
+@end
+
 /// Lightweight wrapper exposing a content search result to Swift.
 @interface MEContentResult : NSObject
+@property (nonatomic, readonly) uint64_t inode;
+@property (nonatomic, readonly) int32_t device;
 @property (nonatomic, readonly) NSString *fileName;
 @property (nonatomic, readonly) NSString *filePath;
 @property (nonatomic, readonly) NSString *snippet;      // matched context with ellipsis
@@ -27,6 +50,8 @@ NS_ASSUME_NONNULL_BEGIN
                         filePath:(NSString *)filePath
                          snippet:(NSString *)snippet
                      matchOffset:(uint32_t)matchOffset
+                           inode:(uint64_t)inode
+                          device:(int32_t)device
                         fileType:(uint8_t)fileType;
 @end
 
@@ -98,6 +123,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSArray<MEFileResult *> *)queryResults:(NSString *)keyword
                                maxResults:(uint32_t)maxResults
                                 sessionId:(uint64_t)sessionId;
+
+- (nullable MEVolumeReader *)volumeReader:(NSString *)root;
+- (nullable MEDesktopPage *)desktopQuery:(NSString *)query
+      limit:(uint32_t)limit session:(uint64_t)session field:(NSString *)field ascending:(BOOL)ascending
+      pathFilter:(NSString *)pathFilter previous:(nullable MEDesktopPage *)previous
+      archives:(NSArray<MEVolumeIndex *> *)archives maskedRoots:(NSArray<NSString *> *)maskedRoots;
 
 /// Cancel in-flight queries for the given session.
 - (void)cancelSession:(uint64_t)sessionId;

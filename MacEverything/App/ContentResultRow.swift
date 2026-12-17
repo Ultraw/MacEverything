@@ -145,12 +145,9 @@ struct ContentResultRow: View {
     }
 
     private func trashFile() {
-        do {
-            try FileManager.default.trashItem(at: URL(fileURLWithPath: item.filePath), resultingItemURL: nil)
-            onDelete?()
-        } catch {
-            NSSound.beep()
-        }
+        let result = FileItem(id: item.filePath, index: 0, name: item.fileName,
+            path: directoryPath(item.filePath), type: item.fileType, size: 0, modTime: 0, identity: item.identity)
+        if !FileActions.moveToTrash([result]).isEmpty { onDelete?() }
     }
 
     private func openInTerminal() {

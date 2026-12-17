@@ -160,6 +160,7 @@ struct ResultRow: View {
         .onHover { hovering in
             isHovered = hovering
         }
+        .help(item.offline ? L10n.tr("Offline · Copy path only") : item.fullPath)
         .contextMenu {
             FileItemContextMenu(
                 item: item,
@@ -170,7 +171,7 @@ struct ResultRow: View {
         }
         .background(
             ResultClickMonitor(enabled: !isActivelyRenaming,
-                               dragURLs: contextActionItems.map { URL(fileURLWithPath: $0.fullPath) },
+                               dragURLs: contextActionItems.filter { !$0.offline }.map { URL(fileURLWithPath: $0.fullPath) },
                                preservesMultipleSelection: isSelected && selectedItems.count > 1) { clickCount, modifiers in
                 handleClick(clickCount: clickCount, modifiers: modifiers)
             }
@@ -210,6 +211,7 @@ struct ResultRow: View {
                 if !pathFirst { path }
             }
             Spacer(minLength: 8)
+            if item.offline { Text(L10n.tr("Offline")).font(.caption).foregroundStyle(.secondary) }
             if let detail = sortDetail {
                 Text(detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle)
@@ -224,6 +226,7 @@ struct ResultRow: View {
         let size = item.isRegularFile ? formatSize(item.size) : nil
         switch settings.sortField {
         case .created:
+            if item.offline { return "—" }
             return (try? URL(fileURLWithPath: item.fullPath).resourceValues(forKeys: [.creationDateKey]).creationDate)
                 .map(columnDate) ?? "—"
         case .modified: return modified
@@ -287,7 +290,7 @@ struct ResultRow: View {
             }
 
             if settings.showCreatedDate {
-            Text((try? URL(fileURLWithPath: item.fullPath).resourceValues(forKeys: [.creationDateKey]).creationDate).map(columnDate) ?? "—")
+            Text(item.offline ? "—" : (try? URL(fileURLWithPath: item.fullPath).resourceValues(forKeys: [.creationDateKey]).creationDate).map(columnDate) ?? "—")
                 .font(theme.bodyFont).foregroundColor(.secondary).lineLimit(1)
                 .frame(width: widths.created, alignment: .leading)
             }
@@ -303,6 +306,7 @@ struct ResultRow: View {
     }
 
     private func fileVisual(for item: FileItem, pixelSize: CGFloat) -> Image {
+        if item.offline { return Image(systemName: "externaldrive.badge.xmark") }
         _ = iconCache.revision
         if settings.showThumbnails && !item.isFolder && !item.isApplication {
             _ = thumbnailService.revision
@@ -362,6 +366,7 @@ struct ResultRow: View {
     }
 
     private func startRename() {
+        guard item.canAccess else { NSSound.beep(); return }
         editingName = item.name
         localRenaming = true
     }
@@ -391,6 +396,7 @@ struct ResultRow: View {
         let oldPath = item.path + "/" + item.name
         let newPath = item.path + "/" + newName
         do {
+            try item.verifyIdentity()
             try FileManager.default.moveItem(atPath: oldPath, toPath: newPath)
             onRenameSuccess?(item.id, newName)
         } catch {

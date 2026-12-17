@@ -163,6 +163,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         regexMenuItem = regexItem
         menu.addItem(regexItem)
         menu.addItem(NSMenuItem(title: L10n.tr("Settings..."), action: #selector(openSettings), keyEquivalent: ""))
+        let diagnostics = NSMenuItem(title: L10n.tr("Copy Index Diagnostics"),
+                                     action: #selector(IndexDiagnostics.copySummary), keyEquivalent: "")
+        diagnostics.target = IndexDiagnostics.shared
+        menu.addItem(diagnostics)
         menu.addItem(NSMenuItem(title: L10n.tr("Rebuild Index"), action: #selector(rebuildIndex), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: L10n.tr("Shortcut Settings..."), action: #selector(openShortcutSettings), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: L10n.tr("Search Syntax Help..."), action: #selector(openSearchSyntaxHelp), keyEquivalent: ""))

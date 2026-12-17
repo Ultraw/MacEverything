@@ -63,6 +63,20 @@ import Foundation
         let missing = source.appendingPathComponent("missing")
         let partial = FileOperationPlan.transfer([missing, old], to: destination, move: true)
         precondition(partial.changes.count == 1 && partial.failures.count == 1)
+        let stale = try file(source, "retained.pdf")
+        let expected = FileIdentity.read(stale.path)!
+        let before = FileMutationGuard(stale.path, expected: expected)!
+        let changes = try FileOperationPlan.renameChanges([stale], find: "retained", replacement: "moved")
+        try fm.moveItem(at: stale, to: source.appendingPathComponent("retained-backup.pdf"))
+        _ = try file(source, "retained.pdf", "replacement")
+        precondition(FileMutationGuard(stale.path, expected: expected) == nil)
+        precondition(FileMutationGuard(stale.path, expected: FileIdentity.read(stale.path)) != before)
+        let staleIDs = [stale.path: expected]
+        precondition(FileOperationPlan.rename(changes, identities: staleIDs).failures.count == 1)
+        precondition(FileOperationPlan.transfer([stale], to: destination, move: true, identities: staleIDs).failures.count == 1)
+        let preserved = try String(contentsOf: stale, encoding: .utf8)
+        precondition(preserved == "replacement")
+        print("PASS: reject same-path replacements in trash, rename and move")
         print("PASS: multi-file copy/move, contents, collision protection, nested selection, symlink destination, batch rename, validation, partial failures")
     }
 }

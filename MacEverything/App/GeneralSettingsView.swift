@@ -73,11 +73,13 @@ struct GeneralSettingsView: View {
                                 Text(L10n.tr("Index Scope")).tag(0)
                                 Text(L10n.tr("Exclusions")).tag(1)
                                 Text(L10n.tr("Index File Info")).tag(2)
+                                Text(L10n.tr("Volumes")).tag(3)
                             }
                             .labelsHidden().pickerStyle(.segmented)
                             switch indexPage {
                             case 0: indexingSection
                             case 1: exclusionsSection
+                            case 3: VolumeSettings()
                             default: indexFilesSection
                             }
                         case .content:
@@ -947,10 +949,68 @@ struct GeneralSettingsView: View {
 
     private var maintenanceSection: some View {
         SettingsSection(title: L10n.tr("Maintenance")) {
+            Button(L10n.tr("Copy Index Diagnostics")) { IndexDiagnostics.shared.copySummary() }
             Toggle(L10n.tr("Automatic index maintenance"), isOn: $settings.automaticMaintenanceEnabled)
             Button(L10n.tr("Rebuild Index")) {
                 NotificationCenter.default.post(name: .rebuildIndex, object: nil)
             }
+        }
+    }
+}
+
+private struct VolumeSettings: View {
+    @ObservedObject private var library = VolumeLibrary.shared
+    @State private var deleting: String?
+
+    var body: some View {
+        SettingsSection(title: L10n.tr("External drives and network shares")) {
+            Toggle(L10n.tr("Keep offline file indexes"), isOn: $library.enabled)
+                .accessibilityIdentifier("keepOffline")
+            Text(L10n.tr("Only indexed folders are included. Offline copies contain names, paths and metadata. Turning this off keeps existing copies on this Mac."))
+                .foregroundStyle(.secondary).font(.callout)
+            Toggle(L10n.tr("Show offline results"), isOn: $library.showOffline)
+                .disabled(!library.enabled)
+                .accessibilityIdentifier("showOffline")
+            HStack {
+                Button(L10n.tr("Update snapshots")) { library.synchronize() }
+                    .disabled(library.busy || !library.enabled)
+                    .accessibilityIdentifier("updateSnapshots")
+                if library.busy { ProgressView().controlSize(.small) }
+            }
+            if library.failed {
+                Text(L10n.tr("Some indexes could not be updated. Check the drive and try again."))
+                    .foregroundStyle(.orange)
+            }
+            if library.entries.isEmpty {
+                Text(L10n.tr("Add a folder on a mounted drive to Index Scope and finish indexing to save a copy."))
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(library.entries) { entry in
+                Divider()
+                HStack {
+                    Image(systemName: entry.online ? "externaldrive" : "externaldrive.badge.xmark")
+                    VStack(alignment: .leading) {
+                        Text(entry.manifest.root).lineLimit(1).truncationMode(.middle)
+                        Text(L10n.tr("%d files indexed", entry.manifest.count) + " · " +
+                             entry.manifest.saved.formatted(date: .numeric, time: .shortened))
+                            .foregroundStyle(.secondary).font(.caption)
+                        if !entry.available {
+                            Text(L10n.tr("Reconnect this volume and refresh its index.")).foregroundStyle(.orange)
+                        }
+                    }
+                    Spacer()
+                    Text(entry.online ? L10n.tr("Online") : L10n.tr("Offline")).foregroundStyle(.secondary)
+                    Button(L10n.tr("Remove Index"), role: .destructive) { deleting = entry.id }
+                        .disabled(library.busy || (entry.online && library.enabled))
+                }
+            }
+        }
+        .onAppear { library.synchronize(write: false) }
+        .alert(L10n.tr("Remove the local index only?"), isPresented: Binding(
+            get: { deleting != nil }, set: { if !$0 { deleting = nil } }
+        ), presenting: deleting) { id in
+            Button(L10n.tr("Remove Index"), role: .destructive) { library.remove(id) }
+            Button(L10n.tr("Cancel"), role: .cancel) {}
         }
     }
 }

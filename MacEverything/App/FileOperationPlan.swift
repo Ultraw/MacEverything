@@ -1,4 +1,45 @@
 import Foundation
+import Darwin
+
+struct FileIdentity: Equatable, Sendable {
+    let device: Int32
+    let inode: UInt64
+
+    init?(device: Int32, inode: UInt64) {
+        guard inode != 0 else { return nil }
+        self.device = device
+        self.inode = inode
+    }
+
+    static func read(_ path: String) -> Self? {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        return Self(device: info.st_dev, inode: info.st_ino)
+    }
+
+    // lstat checks the directory entry itself, including when it is a symlink.
+    func verify(_ path: String) throws {
+        guard Self.read(path) == self else { throw CocoaError(.fileReadNoSuchFile) }
+    }
+}
+
+struct FileMutationGuard: Equatable {
+    private let identity: FileIdentity
+    private let volume: String?
+    private let seconds: Int
+    private let nanos: Int
+
+    init?(_ path: String, expected: FileIdentity?) {
+        var info = stat()
+        guard let expected, lstat(path, &info) == 0,
+              expected == FileIdentity(device: info.st_dev, inode: info.st_ino) else { return nil }
+        identity = expected
+        let parent = URL(fileURLWithPath: path).deletingLastPathComponent()
+        volume = try? parent.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+        seconds = info.st_ctimespec.tv_sec
+        nanos = info.st_ctimespec.tv_nsec
+    }
+}
 
 /// Filesystem operations shared by the destination picker and batch rename UI.
 /// Existing destinations are never replaced or merged.
@@ -24,7 +65,7 @@ enum FileOperationPlan {
         }.map { URL(fileURLWithPath: $0) }
     }
 
-    static func transfer(_ urls: [URL], to directory: URL, move: Bool) -> Outcome {
+    static func transfer(_ urls: [URL], to directory: URL, move: Bool, identities: [String: FileIdentity]? = nil) -> Outcome {
         var outcome = Outcome()
         let manager = FileManager.default
         for source in topLevelSources(urls) {
@@ -35,6 +76,10 @@ enum FileOperationPlan {
                 guard actualDestination != actualSource,
                       !actualDestination.hasPrefix(actualSource + "/") else {
                     throw CocoaError(.fileWriteInvalidFileName)
+                }
+                if let identities {
+                    guard let identity = identities[source.path] else { throw CocoaError(.fileReadNoSuchFile) }
+                    try identity.verify(source.path)
                 }
                 if move {
                     try manager.moveItem(at: source, to: destination)
@@ -69,10 +114,14 @@ enum FileOperationPlan {
         return changes
     }
 
-    static func rename(_ changes: [Change]) -> Outcome {
+    static func rename(_ changes: [Change], identities: [String: FileIdentity]? = nil) -> Outcome {
         var outcome = Outcome()
         for change in changes {
             do {
+                if let identities {
+                    guard let identity = identities[change.source.path] else { throw CocoaError(.fileReadNoSuchFile) }
+                    try identity.verify(change.source.path)
+                }
                 try FileManager.default.moveItem(at: change.source, to: change.destination)
                 outcome.changes.append(change)
             } catch {

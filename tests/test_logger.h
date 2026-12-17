@@ -237,6 +237,18 @@ static void runLoggerTests() {
         lg.shutdown();
     }
 
+    {
+        fs::remove_all(testLogDir);
+        auto& lg = me::Logger::instance();
+        lg.init(testLogDir, me::LogLevel::Info, true);
+        lg.log(me::LogLevel::Info, "Search", "query-sensitive-marker");
+        lg.log(me::LogLevel::Warn, "Index", "/sensitive/path");
+        lg.shutdown();
+        std::ifstream stream(testLogDir + "/maceverything.log");
+        std::string log((std::istreambuf_iterator<char>(stream)), {});
+        check(log.find("sensitive") == std::string::npos &&
+              log.find("[Index]") != std::string::npos, "Private logger never prints user payloads");
+    }
     // Clean up
     fs::remove_all(testLogDir);
 

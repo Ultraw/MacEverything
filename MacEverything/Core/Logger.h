@@ -24,7 +24,7 @@ public:
     /// Initialize the logger. Call once at startup.
     /// @param logDir  Directory for log files (created if needed)
     /// @param level   Minimum level to log
-    void init(const std::string& logDir, LogLevel level = LogLevel::Info);
+    void init(const std::string& logDir, LogLevel level = LogLevel::Info, bool privateMode = false);
 
     /// Write a log message (thread-safe).
     void log(LogLevel level, const char* module, const std::string& message);
@@ -54,6 +54,7 @@ private:
     std::string formatTimestamp() const;
     static const char* levelToString(LogLevel level);
 
+    std::atomic<bool> privateMode_{false};
     std::atomic<LogLevel> level_{LogLevel::Info};
     std::atomic<bool> initialized_{false};
     mutable std::mutex mutex_;

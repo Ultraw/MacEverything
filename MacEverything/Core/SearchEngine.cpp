@@ -36,7 +36,47 @@ uint32_t SearchEngine::internPath(const std::string& path) {
     return pIdx;
 }
 
-void SearchEngine::noteIndexMutationUnlocked() {
+std::vector<uint32_t> SearchEngine::volumeRecords(const std::string& prefix) const {
+    std::shared_lock lock(mutex_);
+    std::vector<uint32_t> ids;
+    for (uint32_t i : prefixRecordCandidatesUnlocked(me::toLower(prefix))) {
+        if (!types_[i] || !filenameVisibleUnlocked(i)) continue;
+        auto path = makeFullPath(pathPool_.view(pathIndices_[i]), origNamePool_.view(i));
+        if (PathUtils::pathContainsOrEquals(prefix, path)) ids.push_back(i);
+    }
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
+// Avoid decoding file names for rows below the window. All ties at the
+// boundary still participate in the localized path comparison in the bridge.
+bool SearchEngine::narrowByMetadata(std::vector<uint32_t>& ids, size_t limit, bool bySize,
+                                    bool ascending, uint64_t generation) const {
+    if (!limit || ids.size() <= limit) return true;
+    std::shared_lock lock(mutex_);
+    if (compactionGen_.load(std::memory_order_relaxed) != generation) return false;
+    for (auto id : ids) if (id >= types_.size() || !types_[id]) return false;
+    auto narrow = [&](const auto& values) {
+        auto before = [&](uint32_t a, uint32_t b) {
+            if ((types_[a] == 2) != (types_[b] == 2)) return types_[a] == 2;
+            return ascending ? values[a] < values[b] : values[a] > values[b];
+        };
+        auto boundary = ids.begin() + limit - 1;
+        std::nth_element(ids.begin(), boundary, ids.end(), before);
+        const auto last = *boundary;
+        ids.erase(std::remove_if(boundary + 1, ids.end(),
+            [&](uint32_t id) { return before(last, id); }), ids.end());
+    };
+    if (bySize) narrow(sizes_);
+    else narrow(modTimes_);
+    return true;
+}
+
+void SearchEngine::noteIndexMutationUnlocked(bool invalidate) {
+    if (invalidate) {
+        edits_.clear();
+        editFloor_ = revision() + 1;
+    }
     mutationEpoch_.fetch_add(1, std::memory_order_release);
     maybeRepackPostingsUnlocked();
 }
@@ -341,7 +381,7 @@ void SearchEngine::loadRecordSource(size_t n, const std::function<FileRecord(siz
     dirtyPages_.assign(pageCount, false);
     fullRewriteGeneration_.store(0, std::memory_order_relaxed);
     acknowledgedRewriteGeneration_.store(0, std::memory_order_relaxed);
-    noteIndexMutationUnlocked();
+    noteIndexMutationUnlocked(true);
 }
 
 void SearchEngine::loadRecordsV5(std::vector<FileRecord>&& records,
@@ -480,7 +520,7 @@ void SearchEngine::loadRecordsV5(std::vector<FileRecord>&& records,
     dirtyPages_.assign(pageCount, false);
     fullRewriteGeneration_.store(0, std::memory_order_relaxed);
     acknowledgedRewriteGeneration_.store(0, std::memory_order_relaxed);
-    noteIndexMutationUnlocked();
+    noteIndexMutationUnlocked(true);
 }
 
 FileRecord SearchEngine::getRecord(uint32_t index) const {
@@ -1269,7 +1309,7 @@ DiskHashMap<uint32_t, uint32_t> SearchEngine::compactRecords() {
         if (!filenameRoots_.empty()) rebuildRecentCache();
         liveCount_.store(cdLiveCount, std::memory_order_relaxed);
         compactionGen_.fetch_add(1, std::memory_order_relaxed);
-        noteIndexMutationUnlocked();
+        noteIndexMutationUnlocked(true);
 
         LOG_INFO("SearchEngine", "COW compaction done: replayed " << replayedAdds
                  << " adds, " << replayedDeletes << " deletes, live=" << cdLiveCount);
@@ -1322,7 +1362,7 @@ void SearchEngine::setFilenameScope(std::vector<std::string> roots,
     filenameSystemAllowedPaths_ = std::move(systemAllowedPaths);
     rebuildFilenameScopeUnlocked();
     rebuildRecentCache();
-    noteIndexMutationUnlocked(); // invalidate query narrowing after scope changes
+    noteIndexMutationUnlocked(true); // invalidate query narrowing after scope changes
 }
 
 void SearchEngine::rebuildFilenameScopeUnlocked() {

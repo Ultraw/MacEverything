@@ -4,10 +4,12 @@ import SwiftUI
 @MainActor
 enum FileActions {
     static func open(_ item: FileItem) {
+        guard item.canAccess else { NSSound.beep(); return }
         open(URL(fileURLWithPath: item.fullPath), isApplication: item.isApplication)
     }
 
     static func open(_ items: [FileItem]) {
+        guard items.allSatisfy(\.canAccess) else { NSSound.beep(); return }
         for item in items {
             open(item)
         }
@@ -112,6 +114,7 @@ enum FileActions {
     }
 
     static func revealInFinder(_ item: FileItem) {
+        guard item.canAccess else { NSSound.beep(); return }
         revealInFinder(path: item.fullPath)
     }
 
@@ -121,6 +124,7 @@ enum FileActions {
     }
 
     static func revealInFinder(_ items: [FileItem]) {
+        guard items.allSatisfy(\.canAccess) else { NSSound.beep(); return }
         guard !items.isEmpty else { return }
         (NSApp.keyWindow as? SearchPanel)?.orderOut(nil)
         NSWorkspace.shared.activateFileViewerSelecting(
@@ -129,10 +133,12 @@ enum FileActions {
     }
 
     static func openFolder(_ item: FileItem) {
+        guard item.canAccess else { NSSound.beep(); return }
         open(URL(fileURLWithPath: item.fullPath))
     }
 
     static func openInTerminal(_ item: FileItem) {
+        guard item.canAccess else { NSSound.beep(); return }
         let directory = item.isFolder ? item.fullPath : item.path
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
@@ -164,7 +170,8 @@ enum FileActions {
         picker.prompt = L10n.tr(move ? "Move Here" : "Copy Here")
         guard picker.runModal() == .OK, let destination = picker.url else { return }
         let urls = items.map { URL(fileURLWithPath: $0.fullPath) }
-        runOperation({ FileOperationPlan.transfer(urls, to: destination, move: move) }) { changes in
+        let identities = identitiesForOperation(items)
+        runOperation({ FileOperationPlan.transfer(urls, to: destination, move: move, identities: identities) }) { changes in
             if move {
                 for change in changes {
                     MacSearchBridge.shared().refreshRenamedPath(from: change.source.path, to: change.destination.path)
@@ -216,7 +223,8 @@ enum FileActions {
             preview.addButton(withTitle: L10n.tr("Rename"))
             preview.addButton(withTitle: L10n.tr("Cancel"))
             guard preview.runModal() == .alertFirstButtonReturn else { return }
-            runOperation({ FileOperationPlan.rename(changes) }, completion: onRenamed)
+            let identities = identitiesForOperation(items)
+            runOperation({ FileOperationPlan.rename(changes, identities: identities) }, completion: onRenamed)
         } catch {
             showOperationFailures([error.localizedDescription])
         }
@@ -255,6 +263,7 @@ enum FileActions {
     }
 
     static func copyFiles(_ items: [FileItem]) {
+        guard items.allSatisfy(\.canAccess) else { copyPaths(items); return }
         guard !items.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects(items.map { NSURL(fileURLWithPath: $0.fullPath) })
@@ -266,24 +275,43 @@ enum FileActions {
         NSPasteboard.general.setString(items.map(\.name).joined(separator: "\n"), forType: .string)
     }
 
+    private static func identitiesForOperation(_ items: [FileItem]) -> [String: FileIdentity] {
+        var values: [String: FileIdentity] = [:]
+        for item in items where !item.offline { values[item.fullPath] = item.identity }
+        return values
+    }
+
     static func moveToTrash(_ items: [FileItem]) -> [String] {
-        var removed: [String] = []
-        for item in items {
-            do {
-                try FileManager.default.trashItem(
-                    at: URL(fileURLWithPath: item.fullPath),
-                    resultingItemURL: nil
-                )
-                removed.append(item.id)
-            } catch {
-                AppLogger.error("FileActions", "Failed to trash \(item.fullPath): \(error.localizedDescription)")
-                NSSound.beep()
-            }
+        guard !items.isEmpty else { return [] }
+        let stamps = items.map { FileMutationGuard($0.fullPath, expected: $0.offline ? nil : $0.identity) }
+        guard !stamps.contains(nil) else {
+            showOperationFailures([L10n.tr("File unavailable or replaced. Refresh the search and try again.")])
+            return []
         }
+        let alert = NSAlert()
+        alert.messageText = L10n.tr("Move %d items to the Trash?", items.count)
+        alert.informativeText = items.prefix(5).map(\.fullPath).joined(separator: "\n")
+        alert.addButton(withTitle: L10n.tr("Move to Trash"))
+        alert.addButton(withTitle: L10n.tr("Cancel")).keyEquivalent = "\u{1b}"
+        guard alert.runModal() == .alertFirstButtonReturn else { return [] }
+        var removed: [String] = []
+        var failures: [String] = []
+        for (item, stamp) in zip(items, stamps) {
+            guard FileMutationGuard(item.fullPath, expected: item.identity) == stamp else {
+                failures.append(item.name + " · " + L10n.tr("File unavailable or replaced. Refresh the search and try again."))
+                continue
+            }
+            do {
+                try FileManager.default.trashItem(at: URL(fileURLWithPath: item.fullPath), resultingItemURL: nil)
+                removed.append(item.id)
+            } catch { failures.append(item.name + " · " + error.localizedDescription) }
+        }
+        if !failures.isEmpty { showOperationFailures(failures) }
         return removed
     }
 
     static func quickLook(_ items: [FileItem]) {
+        guard items.allSatisfy(\.canAccess) else { NSSound.beep(); return }
         QuickLookPreviewController.shared.open(
             urls: items.map { URL(fileURLWithPath: $0.fullPath) }
         )
@@ -348,6 +376,15 @@ struct FileItemContextMenu: View {
     var onDeleteItems: ((_ ids: [String]) -> Void)?
 
     var body: some View {
+        if actionItems.contains(where: \.offline) {
+            Button(L10n.tr("Copy Path")) { FileActions.copyPaths(actionItems) }
+            Button(L10n.tr("Copy Filename")) { FileActions.copyFilenames(actionItems) }
+        } else {
+            onlineMenu
+        }
+    }
+
+    @ViewBuilder private var onlineMenu: some View {
         Button(fileActionTitle("Open", multi: "Open %d Items", count: actionItems.count)) {
             FileActions.open(actionItems)
         }
@@ -441,6 +478,7 @@ struct FileItemContextMenu: View {
         for item in actionItems {
             let url = URL(fileURLWithPath: item.fullPath)
             do {
+                try item.verifyIdentity()
                 let tags = try url.resourceValues(forKeys: [.tagNamesKey]).tagNames ?? []
                 if !tags.contains(tag) { try (url as NSURL).setResourceValue(tags + [tag], forKey: .tagNamesKey) }
             } catch { failures.append("\(item.fullPath): \(error.localizedDescription)") }
@@ -458,6 +496,7 @@ struct FileItemContextMenu: View {
         for item in actionItems {
             let url = URL(fileURLWithPath: item.fullPath)
             do {
+                try item.verifyIdentity()
                 let tags = try url.resourceValues(forKeys: [.tagNamesKey]).tagNames ?? []
                 if tags.contains(tag) { try (url as NSURL).setResourceValue(tags.filter { $0 != tag }, forKey: .tagNamesKey) }
             } catch { failures.append("\(item.fullPath): \(error.localizedDescription)") }

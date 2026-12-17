@@ -16,7 +16,13 @@ struct FileInspectorPanel: View {
 
     var body: some View {
         Group {
-            if items.count == 1, let item = items.first {
+            if items.contains(where: \.offline) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label(L10n.tr("Offline · Copy path only"), systemImage: "externaldrive.badge.xmark")
+                    Text(items.map(\.fullPath).joined(separator: "\n")).textSelection(.enabled).lineLimit(8)
+                    Button(L10n.tr("Copy Path")) { FileActions.copyPaths(items) }
+                }.padding()
+            } else if items.count == 1, let item = items.first {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         preview(item)
@@ -312,6 +318,7 @@ struct FileInspectorPanel: View {
 
         let destination = (item.path as NSString).appendingPathComponent(newName)
         do {
+            try item.verifyIdentity()
             try FileManager.default.moveItem(atPath: item.fullPath, toPath: destination)
             isRenaming = false
             onRename(item.id, newName)

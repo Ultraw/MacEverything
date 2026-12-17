@@ -63,6 +63,8 @@
                             filePath:nsFilePath
                              snippet:nsSnippet
                          matchOffset:match.matchOffset
+                               inode:record.inode
+                              device:record.devId
                             fileType:record.type]];
             });
         if (cancel()) return @[];
